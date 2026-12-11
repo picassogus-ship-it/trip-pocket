@@ -1,0 +1,10 @@
+{
+  "name": "Trip Pocket — วางแผนและบันทึกการท่องเที่ยว",
+  "short_name": "Trip Pocket",
+  "description": "ระบบวางแผนทริปท่องเที่ยวและจดบันทึกความทรงจำ พร้อมนำทาง Google Maps และจัดเก็บไฟล์ลง Google Drive",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#EEF4FF",
+  "theme_color": "#0EA5E9",
+  "orientation": "portrait-primary"
+}

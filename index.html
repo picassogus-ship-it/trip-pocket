@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0ea5e9" />
+  <title>Trip Pocket — วางแผนและจดบันทึกการท่องเที่ยว</title>
+  <link rel="manifest" href="manifest.json" />
+
+  <!-- Thai Font: Prompt -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Prompt', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- SweetAlert2 -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Leaflet Interactive Map (Free OpenStreetMap) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Supabase JS Client (Free PostgreSQL Cloud DB) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- Custom Glassmorphism Styles -->
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body class="antialiased selection:bg-sky-200 selection:text-sky-900">
+  <!-- Decorative Background Orbs -->
+  <div class="bg-orb bg-orb-1"></div>
+  <div class="bg-orb bg-orb-2"></div>
+
+  <!-- =========================================================
+       PAGE 1: LOGIN / SIGN UP VIEW (No External OAuth Required)
+       ========================================================= -->
+  <section id="auth-view" class="min-h-screen flex items-center justify-center p-4 sm:p-6">
+    <div class="w-full max-w-md glass-strong rounded-[2rem] p-6 sm:p-8 relative overflow-hidden">
+      <div class="absolute -top-12 -right-12 w-36 h-36 rounded-full bg-sky-300/30 blur-2xl pointer-events-none"></div>
+
+      <!-- Brand Header -->
+      <div class="text-center mb-6 relative z-10">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-sky-400 via-sky-500 to-indigo-500 text-white flex items-center justify-center shadow-lg shadow-sky-400/30 mb-3">
+          <i data-lucide="luggage" class="w-8 h-8"></i>
+        </div>
+        <h1 class="text-2xl font-bold bg-gradient-to-r from-sky-600 to-indigo-600 bg-clip-text text-transparent">
+          Trip Pocket
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1">
+          วางแผนทริปสุดโปรด &amp; เก็บความทรงจำการเดินทางไว้ในกระเป๋าเดียว
+        </p>
+      </div>
+
+      <!-- Tab Switcher -->
+      <div class="grid grid-cols-2 p-1 rounded-2xl bg-slate-200/60 mb-6">
+        <button type="button" id="auth-tab-signin" class="py-2 rounded-xl text-sm font-medium bg-white text-sky-700 shadow-sm transition">
+          เข้าสู่ระบบ
+        </button>
+        <button type="button" id="auth-tab-signup" class="py-2 rounded-xl text-sm font-medium text-slate-500 transition">
+          สร้างบัญชีใหม่
+        </button>
+      </div>
+
+      <!-- Sign In Form (Phone + Password) -->
+      <form id="signin-form" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1.5">เบอร์โทรศัพท์</label>
+          <div class="relative">
+            <i data-lucide="phone" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input type="tel" id="signin-phone" required placeholder="08x-xxx-xxxx" autocomplete="tel" class="glass-input w-full pl-10 pr-4 py-2.5 rounded-xl text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1.5">รหัสผ่าน</label>
+          <div class="relative">
+            <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input type="password" id="signin-password" required placeholder="กรอกรหัสผ่านของคุณ" autocomplete="current-password" class="glass-input w-full pl-10 pr-4 py-2.5 rounded-xl text-sm" />
+          </div>
+        </div>
+        <button type="submit" class="btn-primary w-full py-3 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2">
+          <i data-lucide="log-in" class="w-4 h-4"></i> เข้าสู่ระบบ Trip Pocket
+        </button>
+        <p class="text-center text-xs text-slate-500">
+          ยังไม่มีรหัสผ่าน?
+          <button type="button" id="go-signup-link" class="text-sky-600 font-semibold hover:underline">กดสร้างบัญชีใหม่ได้เลย</button>
+        </p>
+      </form>
+
+      <!-- Sign Up Form (Name + Phone + Password) -->
+      <form id="signup-form" class="space-y-4 hidden">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1.5">ชื่อของคุณ</label>
+          <div class="relative">
+            <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input type="text" id="signup-name" required placeholder="เช่น มิ้นท์, ต้นข้าว" autocomplete="name" class="glass-input w-full pl-10 pr-4 py-2.5 rounded-xl text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1.5">เบอร์โทรศัพท์</label>
+          <div class="relative">
+            <i data-lucide="phone" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input type="tel" id="signup-phone" required placeholder="08x-xxx-xxxx" autocomplete="tel" class="glass-input w-full pl-10 pr-4 py-2.5 rounded-xl text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1.5">ตั้งรหัสผ่าน (อย่างน้อย 4 ตัวอักษร)</label>
+          <div class="relative">
+            <i data-lucide="key-round" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input type="password" id="signup-password" required minlength="4" placeholder="ตั้งรหัสผ่านที่จำง่าย" autocomplete="new-password" class="glass-input w-full pl-10 pr-4 py-2.5 rounded-xl text-sm" />
+          </div>
+        </div>
+        <button type="submit" class="btn-primary w-full py-3 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2">
+          <i data-lucide="user-plus" class="w-4 h-4"></i> สร้างบัญชีและเริ่มต้นใช้งาน
+        </button>
+        <p class="text-center text-xs text-slate-500">
+          มีบัญชีอยู่แล้ว?
+          <button type="button" id="go-signin-link" class="text-sky-600 font-semibold hover:underline">เข้าสู่ระบบ</button>
+        </p>
+      </form>
+
+      <!-- Divider + Instant Demo Account -->
+      <div class="mt-6 pt-5 border-t border-slate-200/70">
+        <button type="button" id="demo-login-btn" class="btn-glass w-full py-2.5 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-2">
+          <i data-lucide="sparkles" class="w-4 h-4 text-amber-500"></i>
+          ทดลองใช้งานด้วยบัญชีตัวอย่าง (มีข้อมูลทริปให้ดูทันที)
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       MAIN APPLICATION SHELL (Navbar + Hamburger + Views)
+       ========================================================= -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col">
+    <!-- Top Glass Navbar -->
+    <header class="sticky top-0 z-30 px-3 sm:px-6 pt-3">
+      <div class="max-w-6xl mx-auto glass-strong rounded-2xl px-3.5 sm:px-5 h-16 flex items-center justify-between gap-3">
+        <!-- Left: Hamburger Menu + Brand -->
+        <div class="flex items-center gap-2.5">
+          <button type="button" id="hamburger-btn" aria-label="เปิดเมนู" class="p-2 rounded-xl hover:bg-sky-50 text-slate-700 transition">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <button type="button" data-nav-view="dashboard" class="flex items-center gap-2.5 group">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 text-white flex items-center justify-center shadow-md shadow-sky-400/25">
+              <i data-lucide="luggage" class="w-5 h-5"></i>
+            </div>
+            <div class="text-left">
+              <div class="font-bold text-base leading-tight bg-gradient-to-r from-sky-600 to-indigo-600 bg-clip-text text-transparent">
+                Trip Pocket
+              </div>
+              <div class="text-[10px] text-slate-400 hidden sm:block">Travel Planner &amp; Memory</div>
+            </div>
+          </button>
+        </div>
+
+        <!-- Center: Desktop Navigation -->
+        <nav class="hidden md:flex items-center gap-1.5">
+          <button type="button" data-nav-view="dashboard" class="nav-link active px-3.5 py-2 rounded-xl text-sm text-slate-600 inline-flex items-center gap-2">
+            <i data-lucide="layout-dashboard" class="w-4 h-4"></i> หน้าหลัก
+          </button>
+          <button type="button" data-nav-view="planner" class="nav-link px-3.5 py-2 rounded-xl text-sm text-slate-600 inline-flex items-center gap-2">
+            <i data-lucide="map" class="w-4 h-4"></i> วางแผนเที่ยว
+          </button>
+          <button type="button" data-nav-view="memories" class="nav-link px-3.5 py-2 rounded-xl text-sm text-slate-600 inline-flex items-center gap-2">
+            <i data-lucide="camera" class="w-4 h-4"></i> บันทึกความทรงจำ
+          </button>
+          <button type="button" data-nav-view="settings" class="nav-link px-3.5 py-2 rounded-xl text-sm text-slate-600 inline-flex items-center gap-2">
+            <i data-lucide="settings" class="w-4 h-4"></i> ตั้งค่า &amp; Cloud
+          </button>
+        </nav>
+
+        <!-- Right: User Mini Profile + Logout -->
+        <div class="flex items-center gap-2">
+          <button type="button" data-nav-view="settings" class="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-white/75 border border-white hover:border-sky-200 transition">
+            <img id="nav-user-avatar" src="" alt="avatar" class="w-7 h-7 rounded-full object-cover border border-sky-100" />
+            <span id="nav-user-name" class="text-xs font-medium text-slate-700 max-w-[90px] truncate hidden sm:inline">นักเดินทาง</span>
+          </button>
+          <button type="button" id="nav-logout-btn" title="ออกจากระบบ" class="p-2 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition hidden sm:inline-flex">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Slide-out Hamburger Drawer (Works on both Mobile & Desktop) -->
+    <div id="mobile-drawer" class="fixed inset-0 z-50 hidden">
+      <div id="mobile-drawer-overlay" class="absolute inset-0 modal-backdrop"></div>
+      <aside id="mobile-drawer-panel" class="relative w-72 max-w-[82vw] h-full glass-strong p-5 flex flex-col justify-between transform -translate-x-full transition-transform duration-200">
+        <div>
+          <div class="flex items-center justify-between mb-6">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 text-white flex items-center justify-center shadow">
+                <i data-lucide="luggage" class="w-5 h-5"></i>
+              </div>
+              <span class="font-bold text-lg text-slate-800">Trip Pocket</span>
+            </div>
+            <button type="button" id="close-drawer-btn" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <div class="p-3.5 rounded-2xl bg-gradient-to-r from-sky-50/90 to-indigo-50/90 border border-white mb-5 flex items-center gap-3">
+            <img id="drawer-user-avatar" src="" alt="avatar" class="w-11 h-11 rounded-full object-cover border-2 border-white shadow-sm" />
+            <div class="min-w-0">
+              <div id="drawer-user-name" class="font-semibold text-sm text-slate-800 truncate">-</div>
+              <div id="drawer-user-phone" class="text-xs text-slate-500">-</div>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <button type="button" data-nav-view="dashboard" class="nav-link w-full px-4 py-3 rounded-xl text-sm text-slate-700 flex items-center gap-3">
+              <i data-lucide="layout-dashboard" class="w-4 h-4"></i> หน้าหลัก &amp; สถิติ
+            </button>
+            <button type="button" data-nav-view="planner" class="nav-link w-full px-4 py-3 rounded-xl text-sm text-slate-700 flex items-center gap-3">
+              <i data-lucide="map" class="w-4 h-4"></i> วางแผนเที่ยว (Planner)
+            </button>
+            <button type="button" data-nav-view="memories" class="nav-link w-full px-4 py-3 rounded-xl text-sm text-slate-700 flex items-center gap-3">
+              <i data-lucide="camera" class="w-4 h-4"></i> บันทึกความทรงจำ
+            </button>
+            <button type="button" data-nav-view="settings" class="nav-link w-full px-4 py-3 rounded-xl text-sm text-slate-700 flex items-center gap-3">
+              <i data-lucide="settings" class="w-4 h-4"></i> ตั้งค่า &amp; เชื่อมต่อ Cloud
+            </button>
+          </div>
+        </div>
+
+        <button type="button" id="drawer-logout-btn" class="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-sm font-medium inline-flex items-center justify-center gap-2 transition">
+          <i data-lucide="log-out" class="w-4 h-4"></i> ออกจากระบบ
+        </button>
+      </aside>
+    </div>
+
+    <!-- Main Page Container -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-7 space-y-6">
+
+      <!-- =====================================================
+           PAGE 2: DASHBOARD / HOME PREVIEW
+           ===================================================== -->
+      <section id="view-dashboard" class="view-section space-y-6">
+
+        <!-- PART 1: Profile + Stats + Wishlist -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Profile & 4 Travel Stats (8 cols) -->
+          <div class="lg:col-span-8 glass-card rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-5">
+            <!-- Profile Row -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="flex items-center gap-4">
+                <div class="relative shrink-0">
+                  <img id="dashboard-avatar-img" src="" alt="โปรไฟล์" class="w-20 h-20 rounded-full object-cover border-4 border-white shadow-md" />
+                  <button type="button" id="dashboard-avatar-btn" title="เปลี่ยนรูปโปรไฟล์" class="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-gradient-to-r from-sky-500 to-indigo-500 text-white flex items-center justify-center shadow-md hover:scale-105 transition">
+                    <i data-lucide="camera" class="w-4 h-4"></i>
+                  </button>
+                  <input type="file" id="dashboard-avatar-input" accept="image/*" class="hidden" />
+                </div>
+                <div class="min-w-0">
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-100/80 text-sky-700 text-[11px] font-medium mb-1">
+                    <i data-lucide="sparkles" class="w-3 h-3"></i> นักเดินทาง Trip Pocket
+                  </span>
+                  <h2 id="dashboard-user-name" class="text-xl sm:text-2xl font-bold text-slate-800 truncate">-</h2>
+                  <p class="text-xs text-slate-500 inline-flex items-center gap-1 mt-0.5">
+                    <i data-lucide="phone" class="w-3 h-3"></i> <span id="dashboard-user-phone">-</span>
+                  </p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" data-nav-view="planner" class="btn-primary px-4 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5">
+                  <i data-lucide="plus" class="w-4 h-4"></i> วางแผนทริป
+                </button>
+                <button type="button" data-nav-view="memories" class="btn-glass px-4 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5">
+                  <i data-lucide="book-heart" class="w-4 h-4 text-rose-500"></i> บันทึกเที่ยว
+                </button>
+              </div>
+            </div>
+
+            <!-- 4 Travel Stats Cards -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div class="p-3.5 rounded-2xl bg-gradient-to-br from-sky-50/90 to-white/80 border border-white shadow-sm">
+                <div class="flex items-center justify-between text-sky-600 mb-1">
+                  <i data-lucide="globe-2" class="w-4 h-4"></i>
+                  <span class="text-[10px] font-medium bg-sky-100/80 px-1.5 py-0.5 rounded-md">ทั่วโลก</span>
+                </div>
+                <div id="stat-countries" class="text-2xl font-bold text-slate-800">0</div>
+                <div class="text-xs text-slate-500">ประเทศที่ไปมาแล้ว</div>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-gradient-to-br from-indigo-50/90 to-white/80 border border-white shadow-sm">
+                <div class="flex items-center justify-between text-indigo-600 mb-1">
+                  <i data-lucide="map-pinned" class="w-4 h-4"></i>
+                  <span class="text-[10px] font-medium bg-indigo-100/80 px-1.5 py-0.5 rounded-md">เมือง</span>
+                </div>
+                <div id="stat-provinces" class="text-2xl font-bold text-slate-800">0</div>
+                <div class="text-xs text-slate-500">จังหวัด / เมือง</div>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-50/90 to-white/80 border border-white shadow-sm">
+                <div class="flex items-center justify-between text-emerald-600 mb-1">
+                  <i data-lucide="landmark" class="w-4 h-4"></i>
+                  <span class="text-[10px] font-medium bg-emerald-100/80 px-1.5 py-0.5 rounded-md">จุดเช็กอิน</span>
+                </div>
+                <div id="stat-places" class="text-2xl font-bold text-slate-800">0</div>
+                <div class="text-xs text-slate-500">สถานที่ (ไม่ซ้ำ)</div>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-gradient-to-br from-amber-50/90 to-white/80 border border-white shadow-sm">
+                <div class="flex items-center justify-between text-amber-600 mb-1">
+                  <i data-lucide="repeat" class="w-4 h-4"></i>
+                  <span class="text-[10px] font-medium bg-amber-100/80 px-1.5 py-0.5 rounded-md">รวมไปซ้ำ</span>
+                </div>
+                <div id="stat-visits" class="text-2xl font-bold text-slate-800">0</div>
+                <div class="text-xs text-slate-500">จำนวนครั้งที่ไปเที่ยว</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Compact Wishlist / Bucket List Box (4 cols) -->
+          <div class="lg:col-span-4 glass-card rounded-3xl p-5 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="font-semibold text-slate-800 text-sm flex items-center gap-2">
+                  <span class="w-7 h-7 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center">
+                    <i data-lucide="star" class="w-4 h-4"></i>
+                  </span>
+                  สถานที่ที่อยากไป
+                </h3>
+                <span id="wishlist-count" class="text-xs text-slate-400">0 แห่ง</span>
+              </div>
+
+              <form id="wishlist-form" class="flex flex-col gap-2 mb-3">
+                <div class="flex gap-1.5">
+                  <input type="text" id="wishlist-place-input" placeholder="เช่น แสงเหนือ, ฟูจิ..." class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
+                  <input type="text" id="wishlist-country-input" placeholder="ประเทศ" class="glass-input w-24 px-2.5 py-2 rounded-xl text-xs" />
+                  <button type="submit" title="เพิ่มสถานที่" class="btn-primary px-3 py-2 rounded-xl text-xs shrink-0">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </form>
+
+              <div id="wishlist-list" class="space-y-1.5 max-h-44 overflow-y-auto pr-1"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PART 2: Upcoming Trip Alert Card -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-slate-800 text-base sm:text-lg flex items-center gap-2">
+              <span class="w-8 h-8 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center">
+                <i data-lucide="bell-ring" class="w-4 h-4"></i>
+              </span>
+              ทริปล่าสุดที่กำลังจะถึง
+            </h3>
+            <button type="button" data-nav-view="planner" class="text-xs font-medium text-sky-600 hover:underline inline-flex items-center gap-1">
+              ดูแพลนทั้งหมด <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <div id="upcoming-trip-card-container"></div>
+        </div>
+
+        <!-- PART 3: Favorite Memories Showcase -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-slate-800 text-base sm:text-lg flex items-center gap-2">
+              <span class="w-8 h-8 rounded-xl bg-rose-100 text-rose-500 flex items-center justify-center">
+                <i data-lucide="heart" class="w-4 h-4 fill-current"></i>
+              </span>
+              ทริปความทรงจำที่ชื่นชอบเป็นพิเศษ
+            </h3>
+            <button type="button" data-nav-view="memories" class="text-xs font-medium text-sky-600 hover:underline inline-flex items-center gap-1">
+              ดูความทรงจำทั้งหมด <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <div id="favorite-memories-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+      </section>
+
+      <!-- =====================================================
+           PAGE 3: TRIP PLANNER
+           ===================================================== -->
+      <section id="view-planner" class="view-section hidden space-y-5">
+
+        <!-- Trips List Panel -->
+        <div id="planner-list-panel" class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl sm:text-2xl font-bold text-slate-800">วางแผนการท่องเที่ยว</h2>
+              <p class="text-xs sm:text-sm text-slate-500">จัดเตรียมแผนเดินทาง โรงแรม และสถานที่เรียงตามวัน-เวลา พร้อมคำนวณระยะทางและนำทาง Google Map</p>
+            </div>
+            <button type="button" id="planner-new-trip-btn" class="btn-primary px-5 py-2.5 rounded-2xl text-sm font-medium inline-flex items-center justify-center gap-2 shrink-0">
+              <i data-lucide="plus-circle" class="w-4 h-4"></i> สร้างแพลนทริปใหม่
+            </button>
+          </div>
+
+          <div id="planner-trips-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+
+        <!-- Trip Editor Panel -->
+        <div id="planner-editor-panel" class="hidden space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <button type="button" id="planner-back-list-btn" class="btn-glass p-2.5 rounded-xl">
+                <i data-lucide="arrow-left" class="w-4 h-4"></i>
+              </button>
+              <div>
+                <h2 id="planner-editor-heading" class="text-lg sm:text-xl font-bold text-slate-800">สร้างแพลนทริปใหม่</h2>
+                <p class="text-xs text-slate-500">ข้อมูลทริปนี้จะเชื่อมโยงกับป๊อปอัปนำทางบนหน้าหลักโดยอัตโนมัติ</p>
+              </div>
+            </div>
+            <button type="button" id="planner-save-trip-btn" class="btn-primary px-5 py-2.5 rounded-2xl text-sm font-semibold inline-flex items-center gap-2">
+              <i data-lucide="save" class="w-4 h-4"></i> บันทึกแพลนทริป
+            </button>
+          </div>
+
+          <!-- 1. Trip Header Info -->
+          <div class="glass-card rounded-3xl p-5 space-y-4">
+            <h3 class="font-semibold text-slate-800 text-sm flex items-center gap-2">
+              <i data-lucide="compass" class="w-4 h-4 text-sky-500"></i> 1. ข้อมูลหลักของทริป
+            </h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div class="md:col-span-2">
+                <label class="block text-xs font-medium text-slate-600 mb-1">ชื่อทริป *</label>
+                <input type="text" id="trip-title" placeholder="เช่น ทริปโตเกียวใบไม้เปลี่ยนสี 2026" class="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">วันที่เริ่มเดินทาง</label>
+                <input type="date" id="trip-start-date" class="glass-input w-full px-3 py-2.5 rounded-xl text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">วันที่เดินทางกลับ</label>
+                <input type="date" id="trip-end-date" class="glass-input w-full px-3 py-2.5 rounded-xl text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">สถานะทริป</label>
+                <select id="trip-status" class="glass-input w-full px-3 py-2.5 rounded-xl text-sm">
+                  <option value="planning">กำลังวางแผน</option>
+                  <option value="ready">พร้อมเดินทาง</option>
+                  <option value="completed">เที่ยวเสร็จแล้ว</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">งบประมาณโดยประมาณ</label>
+                <input type="text" id="trip-budget" placeholder="เช่น 35,000 บาท" class="glass-input w-full px-3 py-2.5 rounded-xl text-sm" />
+              </div>
+              <div class="md:col-span-2">
+                <label class="block text-xs font-medium text-slate-600 mb-1">โน้ตช่วยจำสำหรับทริปนี้</label>
+                <input type="text" id="trip-notes" placeholder="เช่น ไฟล์ทบิน, เอกสารสำคัญ, สภาพอากาศ..." class="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. Hotels Section -->
+          <div class="glass-card rounded-3xl p-5 space-y-3.5">
+            <div class="flex items-center justify-between">
+              <h3 class="font-semibold text-slate-800 text-sm flex items-center gap-2">
+                <i data-lucide="building-2" class="w-4 h-4 text-indigo-500"></i> 2. โรงแรมที่เข้าพัก (พร้อม Direct Google Map)
+              </h3>
+              <button type="button" id="planner-add-hotel-btn" class="btn-glass px-3 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i> เพิ่มโรงแรม
+              </button>
+            </div>
+            <div id="planner-hotels-list" class="space-y-3"></div>
+          </div>
+
+          <!-- 3. Itinerary Stops Builder -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div class="lg:col-span-8 glass-card rounded-3xl p-5 space-y-4">
+              <h3 class="font-semibold text-slate-800 text-sm flex items-center gap-2">
+                <i data-lucide="route" class="w-4 h-4 text-sky-500"></i> 3. แผนสถานที่เที่ยวแบบแยกตามวัน (วันที่ &gt; ประเทศ &gt; จังหวัด &gt; สถานที่)
+              </h3>
+
+              <!-- Add Stop Form -->
+              <form id="planner-add-stop-form" class="p-4 rounded-2xl bg-sky-50/65 border border-sky-100 space-y-3">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div>
+                    <label class="block text-[11px] font-medium text-slate-600 mb-0.5">วันที่</label>
+                    <input type="date" id="stop-date" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-medium text-slate-600 mb-0.5">เวลา</label>
+                    <input type="time" id="stop-time" value="09:00" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-medium text-slate-600 mb-0.5">ประเทศ</label>
+                    <input type="text" id="stop-country" placeholder="เช่น ญี่ปุ่น, ไทย" class="glass-input w-full px-3 py-2 rounded-xl text-xs" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-medium text-slate-600 mb-0.5">จังหวัด / เมือง</label>
+                    <input type="text" id="stop-province" placeholder="เช่น โตเกียว, เชียงใหม่" class="glass-input w-full px-3 py-2 rounded-xl text-xs" />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div class="sm:col-span-2">
+                    <label class="block text-[11px] font-medium text-slate-600 mb-0.5">ชื่อสถานที่ที่จะไป *</label>
+                    <input type="text" id="stop-name" placeholder="เช่น วัดอาซากุสะ, ตลาดคุโรมง..." class="glass-input w-full px-3 py-2 rounded-xl text-xs" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-medium text-slate-600 mb-0.5">หมวดหมู่</label>
+                    <select id="stop-category" class="glass-input w-full px-3 py-2 rounded-xl text-xs">
+                      <option value="attraction">ที่เที่ยว / แลนด์มาร์ก</option>
+                      <option value="food">ร้านอาหาร</option>
+                      <option value="cafe">คาเฟ่</option>
+                      <option value="shopping">ช้อปปิ้ง</option>
+                      <option value="transport">การเดินทาง / สนามบิน</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="space-y-1.5">
+                  <label class="block text-[11px] font-medium text-slate-600">ลิ้งก์สถานที่ (Google Map) — ระบบวิเคราะห์พิกัดเพื่อคำนวณระยะทางให้อัตโนมัติ</label>
+                  <div class="flex flex-col sm:flex-row gap-2">
+                    <input type="text" id="stop-map-url" placeholder="วางลิ้งก์ Google Maps หรือพิกัดเช่น 35.7147, 139.7966" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
+                    <button type="button" id="stop-pick-map-btn" class="btn-glass px-3 py-2 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 shrink-0">
+                      <i data-lucide="map-pin" class="w-3.5 h-3.5 text-sky-600"></i> ปักหมุดแผนที่
+                    </button>
+                  </div>
+                  <input type="hidden" id="stop-lat" />
+                  <input type="hidden" id="stop-lng" />
+                  <div id="stop-coord-status" class="text-[11px] text-slate-400">วางลิ้งก์ Google Map เพื่อวิเคราะห์พิกัดอัตโนมัติ</div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-2">
+                  <input type="text" id="stop-notes" placeholder="โน้ตเพิ่มเติม (เช่น เวลาเปิด-ปิด, ค่าเข้าชม, เมนูแนะนำ)" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
+                  <button type="submit" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0">
+                    <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มลงแผนเที่ยว
+                  </button>
+                </div>
+              </form>
+
+              <!-- Rendered Stops Queue -->
+              <div id="planner-stops-list"></div>
+            </div>
+
+            <!-- 4. Packing Checklist Sidebar -->
+            <div class="lg:col-span-4 glass-card rounded-3xl p-5 flex flex-col gap-3.5 h-fit">
+              <div class="flex items-center justify-between">
+                <h3 class="font-semibold text-slate-800 text-sm flex items-center gap-2">
+                  <i data-lucide="list-checks" class="w-4 h-4 text-emerald-500"></i> 4. เช็กลิสต์เตรียมของ
+                </h3>
+                <span id="planner-checklist-pct" class="text-xs font-medium text-emerald-600">0/0</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-200/70 overflow-hidden">
+                <div id="planner-checklist-bar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-500 transition-all duration-300" style="width:0%"></div>
+              </div>
+              <form id="planner-checklist-form" class="flex gap-1.5">
+                <input type="text" id="planner-checklist-input" placeholder="เพิ่มของที่ต้องเตรียม..." class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
+                <button type="submit" class="btn-emerald px-3 py-2 rounded-xl text-xs">
+                  <i data-lucide="plus" class="w-4 h-4"></i>
+                </button>
+              </form>
+              <div id="planner-checklist-items" class="space-y-2 max-h-80 overflow-y-auto"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================
+           PAGE 4: TRAVEL MEMORIES & JOURNAL
+           ===================================================== -->
+      <section id="view-memories" class="view-section hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-bold text-slate-800">บันทึกความทรงจำการท่องเที่ยว</h2>
+            <p class="text-xs sm:text-sm text-slate-500">เก็บสถานที่ที่เคยไปทั่วโลก ให้คะแนน 1–5 ดาว พร้อมจัดระเบียบรูป/วิดีโอลง Google Drive ตั้งแต่ปี 2026 เป็นต้นไป</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="p-1 rounded-xl bg-white/60 border border-white inline-flex">
+              <button type="button" id="mem-view-gallery-btn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-white text-sky-600 shadow-sm inline-flex items-center gap-1">
+                <i data-lucide="grid" class="w-3.5 h-3.5"></i> แกลเลอรี
+              </button>
+              <button type="button" id="mem-view-map-btn" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 inline-flex items-center gap-1">
+                <i data-lucide="globe" class="w-3.5 h-3.5"></i> แผนที่โลก
+              </button>
+            </div>
+            <button type="button" id="mem-add-new-btn" class="btn-primary px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 shrink-0">
+              <i data-lucide="plus-circle" class="w-4 h-4"></i> บันทึกความทรงจำ
+            </button>
+          </div>
+        </div>
+
+        <!-- Gallery Panel -->
+        <div id="mem-gallery-panel" class="space-y-4">
+          <!-- Filters Bar -->
+          <div class="glass-card rounded-2xl p-3.5 flex flex-wrap items-center gap-2.5">
+            <div class="relative flex-1 min-w-[180px]">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="mem-filter-search" placeholder="ค้นหาสถานที่, จังหวัด, ประเทศ..." class="glass-input w-full pl-9 pr-3 py-2 rounded-xl text-xs" />
+            </div>
+            <select id="mem-filter-year" class="glass-input px-3 py-2 rounded-xl text-xs">
+              <option value="">ทุกปี</option>
+            </select>
+            <select id="mem-filter-country" class="glass-input px-3 py-2 rounded-xl text-xs">
+              <option value="">ทุกประเทศ</option>
+            </select>
+            <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/75 border border-white text-xs text-slate-700 cursor-pointer">
+              <input type="checkbox" id="mem-filter-fav" class="accent-rose-500 rounded" />
+              <span>❤️ เฉพาะที่ชื่นชอบ</span>
+            </label>
+          </div>
+
+          <div id="memories-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+
+        <!-- Interactive World Map Panel -->
+        <div id="mem-map-panel" class="hidden glass-card rounded-3xl p-4 sm:p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="text-sm font-semibold text-slate-700 flex items-center gap-2">
+              <i data-lucide="map-pin" class="w-4 h-4 text-sky-500"></i> แผนที่หมุดความทรงจำทั่วโลก
+            </div>
+            <span class="text-xs text-slate-400">คลิกที่หมุดเพื่อดูรายละเอียดและคะแนนดาว</span>
+          </div>
+          <div id="world-memories-map" class="w-full h-[460px] rounded-2xl overflow-hidden border border-white shadow-inner"></div>
+        </div>
+
+        <datalist id="visited-places-datalist"></datalist>
+      </section>
+
+      <!-- =====================================================
+           PAGE 5: SETTINGS & FREE CLOUD SETUP (SUPABASE + DRIVE)
+           ===================================================== -->
+      <section id="view-settings" class="view-section hidden space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-bold text-slate-800">ตั้งค่าบัญชี &amp; เชื่อมต่อระบบ Cloud ฟรี</h2>
+            <p class="text-xs sm:text-sm text-slate-500">เชื่อมต่อฐานข้อมูล Supabase (ฟรี) และ Google Drive (ฟรี) เพื่อให้ใช้งานร่วมกันได้ทุกอุปกรณ์</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <span id="badge-supabase-status" class="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600">○ โหมดในเครื่อง</span>
+            <span id="badge-drive-status" class="px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-700">○ ยังไม่เชื่อม Drive</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Profile Settings -->
+          <div class="glass-card rounded-3xl p-5 sm:p-6 space-y-4">
+            <h3 class="font-semibold text-slate-800 text-base flex items-center gap-2">
+              <i data-lucide="user-cog" class="w-4 h-4 text-sky-500"></i> ข้อมูลโปรไฟล์
+            </h3>
+            <div class="flex items-center gap-4">
+              <img id="settings-avatar-img" src="" alt="avatar" class="w-16 h-16 rounded-full object-cover border-2 border-white shadow" />
+              <div>
+                <button type="button" id="settings-avatar-btn" class="btn-glass px-3.5 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5">
+                  <i data-lucide="upload" class="w-3.5 h-3.5"></i> อัปโหลดรูปโปรไฟล์ใหม่
+                </button>
+                <input type="file" id="settings-avatar-input" accept="image/*" class="hidden" />
+                <p class="text-[11px] text-slate-400 mt-1">รองรับ JPG, PNG ระบบย่อขนาดให้อัตโนมัติ</p>
+              </div>
+            </div>
+            <form id="settings-profile-form" class="space-y-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">ชื่อเจ้าของบัญชี</label>
+                <input type="text" id="settings-name" class="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">เบอร์โทรศัพท์ (ใช้เข้าสู่ระบบ)</label>
+                <input type="text" id="settings-phone" disabled class="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm opacity-70 cursor-not-allowed" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">เปลี่ยนรหัสผ่านใหม่ (เว้นว่างหากไม่เปลี่ยน)</label>
+                <input type="password" id="settings-new-password" placeholder="รหัสผ่านใหม่ (อย่างน้อย 4 ตัวอักษร)" class="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm" />
+              </div>
+              <div class="flex items-center justify-between pt-2">
+                <button type="submit" class="btn-primary px-5 py-2.5 rounded-xl text-xs font-semibold">บันทึกโปรไฟล์</button>
+                <button type="button" id="settings-logout-btn" class="px-4 py-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs font-medium">ออกจากระบบ</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Backup & Restore -->
+          <div class="glass-card rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4">
+            <div class="space-y-3">
+              <h3 class="font-semibold text-slate-800 text-base flex items-center gap-2">
+                <i data-lucide="hard-drive-download" class="w-4 h-4 text-indigo-500"></i> สำรองและกู้คืนข้อมูล (JSON)
+              </h3>
+              <p class="text-xs text-slate-500 leading-relaxed">
+                คุณสามารถดาวน์โหลดข้อมูลทริป ความทรงจำ และสถานที่ที่อยากไปเก็บไว้เป็นไฟล์สำรองในเครื่อง หรือโอนย้ายไปเปิดบนอุปกรณ์อื่นได้ตลอดเวลา
+              </p>
+              <div class="flex flex-wrap gap-2.5 pt-2">
+                <button type="button" id="settings-export-btn" class="btn-glass px-4 py-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-2">
+                  <i data-lucide="download" class="w-4 h-4 text-sky-600"></i> ส่งออกไฟล์สำรอง (Export)
+                </button>
+                <button type="button" id="settings-import-btn" class="btn-glass px-4 py-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-2">
+                  <i data-lucide="upload" class="w-4 h-4 text-indigo-600"></i> นำเข้าข้อมูล (Import)
+                </button>
+                <input type="file" id="settings-import-input" accept="application/json" class="hidden" />
+              </div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-sky-50/75 border border-sky-100 text-xs text-slate-600 space-y-1">
+              <div class="font-semibold text-sky-800">💡 คู่มือเปิดใช้งานฟรี 100% (Vercel + Supabase + Google Drive)</div>
+              <div>ดูขั้นตอนทีละขั้นอย่างละเอียดพร้อมโค้ด SQL และ Apps Script ได้ในไฟล์ <code class="bg-white px-1.5 py-0.5 rounded text-sky-700">README.md</code></div>
+            </div>
+          </div>
+
+          <!-- Supabase PostgreSQL Config -->
+          <div class="glass-card rounded-3xl p-5 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-semibold text-slate-800 text-base flex items-center gap-2">
+                <i data-lucide="database" class="w-4 h-4 text-emerald-500"></i> 1. เชื่อมต่อ Supabase (ฐานข้อมูลฟรี)
+              </h3>
+              <span class="text-[11px] text-slate-400">PostgreSQL Free Tier</span>
+            </div>
+            <p class="text-xs text-slate-500">
+              นำค่า Project URL และ anon public key จากหน้า <strong>Settings &gt; API</strong> ของ Supabase มาวาง (และรันไฟล์ <code class="bg-white/80 px-1 rounded">supabase/schema.sql</code> หนึ่งครั้ง)
+            </p>
+            <form id="settings-supabase-form" class="space-y-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Supabase Project URL</label>
+                <input type="url" id="cfg-supabase-url" placeholder="https://xxxxxxxxxxxx.supabase.co" class="glass-input w-full px-3.5 py-2 rounded-xl text-xs" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Supabase Anon Public Key</label>
+                <input type="password" id="cfg-supabase-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." class="glass-input w-full px-3.5 py-2 rounded-xl text-xs" />
+              </div>
+              <div class="flex flex-wrap gap-2 pt-1">
+                <button type="submit" class="btn-emerald px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5">
+                  <i data-lucide="plug" class="w-3.5 h-3.5"></i> บันทึก &amp; ทดสอบเชื่อมต่อ
+                </button>
+                <button type="button" id="settings-sync-supabase-btn" class="btn-glass px-4 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5">
+                  <i data-lucide="cloud-upload" class="w-3.5 h-3.5 text-sky-600"></i> ซิงค์ข้อมูลในเครื่องขึ้น Cloud
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Google Drive Auto-Folder Config -->
+          <div class="glass-card rounded-3xl p-5 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-semibold text-slate-800 text-base flex items-center gap-2">
+                <i data-lucide="folder-heart" class="w-4 h-4 text-amber-500"></i> 2. เชื่อมต่อ Google Drive (เก็บภาพ &amp; วิดีโอฟรี)
+              </h3>
+              <span class="text-[11px] text-slate-400">จัดโฟลเดอร์ปี 2026+</span>
+            </div>
+            <p class="text-xs text-slate-500">
+              นำโค้ดใน <code class="bg-white/80 px-1 rounded">google-apps-script/Code.gs</code> ไป Deploy เป็น Web App บน Google Apps Script แล้วนำ URL มาวางที่นี่
+            </p>
+            <form id="settings-drive-form" class="space-y-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Google Apps Script Web App URL</label>
+                <input type="url" id="cfg-drive-url" placeholder="https://script.google.com/macros/s/.../exec" class="glass-input w-full px-3.5 py-2 rounded-xl text-xs" />
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 mb-1">ชื่อโฟลเดอร์หลักบน Drive</label>
+                  <input type="text" id="cfg-drive-folder" value="Trip Pocket" class="glass-input w-full px-3 py-2 rounded-xl text-xs" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 mb-1">ปีเริ่มต้นจัดหมวดหมู่</label>
+                  <input type="number" id="cfg-drive-year" value="2026" min="2020" max="2100" class="glass-input w-full px-3 py-2 rounded-xl text-xs" />
+                </div>
+              </div>
+              <button type="submit" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5">
+                <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> บันทึก &amp; ทดสอบ Google Drive
+              </button>
+            </form>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Navigation Bar -->
+    <nav class="md:hidden fixed bottom-0 left-0 right-0 z-30 px-3 pb-3 pt-1 pointer-events-none">
+      <div class="glass-strong rounded-2xl px-2 py-1.5 grid grid-cols-4 gap-1 pointer-events-auto">
+        <button type="button" data-nav-view="dashboard" class="bottom-nav-btn active flex flex-col items-center py-1 text-slate-500 transition">
+          <span class="bottom-nav-pill px-3.5 py-1 rounded-full mb-0.5"><i data-lucide="layout-dashboard" class="w-4 h-4"></i></span>
+          <span class="text-[10px] font-medium">หน้าหลัก</span>
+        </button>
+        <button type="button" data-nav-view="planner" class="bottom-nav-btn flex flex-col items-center py-1 text-slate-500 transition">
+          <span class="bottom-nav-pill px-3.5 py-1 rounded-full mb-0.5"><i data-lucide="map" class="w-4 h-4"></i></span>
+          <span class="text-[10px] font-medium">วางแผน</span>
+        </button>
+        <button type="button" data-nav-view="memories" class="bottom-nav-btn flex flex-col items-center py-1 text-slate-500 transition">
+          <span class="bottom-nav-pill px-3.5 py-1 rounded-full mb-0.5"><i data-lucide="camera" class="w-4 h-4"></i></span>
+          <span class="text-[10px] font-medium">ความทรงจำ</span>
+        </button>
+        <button type="button" data-nav-view="settings" class="bottom-nav-btn flex flex-col items-center py-1 text-slate-500 transition">
+          <span class="bottom-nav-pill px-3.5 py-1 rounded-full mb-0.5"><i data-lucide="settings" class="w-4 h-4"></i></span>
+          <span class="text-[10px] font-medium">ตั้งค่า</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- =========================================================
+       MODAL 1: UPCOMING TRIP ROUTE POPUP (Timeline + Direct Google Map)
+       ========================================================= -->
+  <div id="upcoming-trip-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-3 sm:p-5">
+    <div class="glass-strong rounded-3xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden animate-modal-pop">
+      <div class="px-5 py-4 border-b border-slate-200/60 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h3 id="upcoming-modal-title" class="font-bold text-lg text-slate-800 truncate">รายละเอียดทริป</h3>
+          <p id="upcoming-modal-subtitle" class="text-xs text-slate-500">-</p>
+        </div>
+        <button type="button" id="close-upcoming-modal" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500 shrink-0">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="upcoming-modal-body" class="p-5 overflow-y-auto flex-1"></div>
+      <div class="px-5 py-3.5 border-t border-slate-200/60 bg-white/50 flex flex-wrap items-center justify-between gap-2">
+        <span class="text-[11px] text-slate-500">กดปุ่ม "นำทาง Google Map" เพื่อเปิดเส้นทางทันที</span>
+        <button type="button" id="upcoming-modal-edit-btn" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5">
+          <i data-lucide="pencil" class="w-3.5 h-3.5"></i> เปลี่ยน / แก้ไขแพลนนี้
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 2: MEMORY EDITOR MODAL (1-5 Stars + Drive Upload)
+       ========================================================= -->
+  <div id="memory-form-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-3 sm:p-5">
+    <div class="glass-strong rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-modal-pop">
+      <div class="px-5 py-4 border-b border-slate-200/60 flex items-center justify-between">
+        <h3 id="memory-modal-heading" class="font-bold text-lg text-slate-800">บันทึกความทรงจำการท่องเที่ยว</h3>
+        <button type="button" id="close-memory-modal" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="memory-editor-form" class="p-5 overflow-y-auto flex-1 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">วันที่ไปเที่ยว *</label>
+            <input type="date" id="mem-date" required class="glass-input w-full px-3 py-2 rounded-xl text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">ประเทศ *</label>
+            <input type="text" id="mem-country" required placeholder="เช่น ญี่ปุ่น, ไทย, สวิตเซอร์แลนด์" class="glass-input w-full px-3 py-2 rounded-xl text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">จังหวัด / เมือง *</label>
+            <input type="text" id="mem-province" required placeholder="เช่น โตเกียว, เชียงใหม่" class="glass-input w-full px-3 py-2 rounded-xl text-sm" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">ชื่อสถานที่ที่ไปมา * <span class="text-slate-400 font-normal">(หากเคยไปซ้ำ พิมพ์ชื่อเดิมเพื่อนับจำนวนครั้งอัตโนมัติ)</span></label>
+          <input type="text" id="mem-place" list="visited-places-datalist" required placeholder="เช่น วัดอาซากุสะ, ม่อนแจ่ม..." class="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm" />
+        </div>
+
+        <!-- Rating 1-5 Stars & Favorite Toggle -->
+        <div class="p-3.5 rounded-2xl bg-white/70 border border-white flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="text-xs font-medium text-slate-600 mb-1">ให้คะแนนความประทับใจ (1–5 ดาว)</div>
+            <div id="mem-star-picker" class="flex items-center gap-1">
+              <button type="button" data-star="1" class="star-btn text-2xl text-amber-400">★</button>
+              <button type="button" data-star="2" class="star-btn text-2xl text-amber-400">★</button>
+              <button type="button" data-star="3" class="star-btn text-2xl text-amber-400">★</button>
+              <button type="button" data-star="4" class="star-btn text-2xl text-amber-400">★</button>
+              <button type="button" data-star="5" class="star-btn text-2xl text-amber-400">★</button>
+              <span id="mem-rating-text" class="text-xs font-semibold text-amber-600 ml-2">5 / 5 ดาว</span>
+            </div>
+          </div>
+          <button type="button" id="mem-fav-toggle" class="px-3.5 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 bg-white/80 text-slate-600 border border-slate-200">
+            <i data-lucide="heart" class="w-4 h-4"></i> กดเพื่อติดหัวใจ (โชว์หน้าหลัก)
+          </button>
+        </div>
+
+        <!-- Optional Map Pin for World Map -->
+        <div class="space-y-1">
+          <label class="block text-xs font-medium text-slate-600">พิกัดบนแผนที่โลก (ไม่บังคับ)</label>
+          <div class="flex gap-2">
+            <input type="text" id="mem-map-url" placeholder="วางลิ้งก์ Google Map เพื่อดึงพิกัดอัตโนมัติ" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
+            <button type="button" id="mem-pick-map-btn" class="btn-glass px-3 py-2 rounded-xl text-xs inline-flex items-center gap-1 shrink-0">
+              <i data-lucide="map-pin" class="w-3.5 h-3.5 text-sky-600"></i> ปักหมุด
+            </button>
+          </div>
+          <input type="hidden" id="mem-lat" />
+          <input type="hidden" id="mem-lng" />
+          <div id="mem-coord-label" class="text-[11px] text-slate-400"></div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">เรื่องราวความทรงจำ</label>
+          <textarea id="mem-note" rows="3" placeholder="บันทึกความประทับใจ อาหารอร่อย ผู้คน หรือบรรยากาศวันนั้น..." class="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm"></textarea>
+        </div>
+
+        <!-- Photo & Video Upload with Automatic Google Drive Folder Preview -->
+        <div class="space-y-2.5">
+          <div id="mem-drive-folder-preview" class="p-3 rounded-2xl bg-sky-50/80 border border-sky-100 text-xs"></div>
+
+          <label class="flex flex-col items-center justify-center p-5 rounded-2xl border-2 border-dashed border-sky-300/80 bg-white/60 hover:bg-sky-50/60 cursor-pointer transition text-center">
+            <i data-lucide="cloud-upload" class="w-7 h-7 text-sky-500 mb-1.5"></i>
+            <span class="text-xs sm:text-sm font-medium text-slate-700">คลิกเพื่อเลือกรูปภาพ หรือวิดีโอ (เลือกได้หลายไฟล์)</span>
+            <span class="text-[11px] text-slate-400 mt-0.5">รองรับ JPG, PNG, WEBP, MP4, MOV • จัดแยกโฟลเดอร์ Photos &amp; Videos ให้อัตโนมัติ</span>
+            <input type="file" id="mem-media-input" accept="image/*,video/*" multiple class="hidden" />
+          </label>
+
+          <div id="mem-media-preview-grid" class="grid grid-cols-3 sm:grid-cols-4 gap-2.5"></div>
+        </div>
+
+        <div class="pt-3 border-t border-slate-200/60 flex items-center justify-end gap-2">
+          <button type="button" id="cancel-memory-modal" class="btn-glass px-4 py-2.5 rounded-xl text-xs font-medium">ยกเลิก</button>
+          <button type="submit" class="btn-primary px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5">
+            <i data-lucide="save" class="w-4 h-4"></i> บันทึกความทรงจำ
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 3: MEDIA LIGHTBOX (PHOTO & VIDEO PREVIEW)
+       ========================================================= -->
+  <div id="media-lightbox-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-3 sm:p-5">
+    <div class="glass-strong rounded-3xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden animate-modal-pop">
+      <div class="px-5 py-3.5 border-b border-slate-200/60 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h3 id="lightbox-title" class="font-bold text-base sm:text-lg text-slate-800 truncate">-</h3>
+          <p id="lightbox-subtitle" class="text-xs text-slate-500 truncate">-</p>
+        </div>
+        <button type="button" id="close-lightbox" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500 shrink-0">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-3">
+        <div id="lightbox-drive-badge" class="hidden text-[11px] text-sky-700 bg-sky-50 px-3 py-1.5 rounded-xl border border-sky-100"></div>
+        <div class="relative flex items-center justify-center min-h-[240px]">
+          <button type="button" id="lightbox-prev" class="absolute left-2 z-10 w-10 h-10 rounded-full bg-white/85 hover:bg-white text-slate-700 shadow-lg flex items-center justify-center">
+            <i data-lucide="chevron-left" class="w-5 h-5"></i>
+          </button>
+          <div id="lightbox-stage" class="w-full flex items-center justify-center"></div>
+          <button type="button" id="lightbox-next" class="absolute right-2 z-10 w-10 h-10 rounded-full bg-white/85 hover:bg-white text-slate-700 shadow-lg flex items-center justify-center">
+            <i data-lucide="chevron-right" class="w-5 h-5"></i>
+          </button>
+        </div>
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <span id="lightbox-counter">0 / 0</span>
+        </div>
+        <p id="lightbox-note" class="text-sm text-slate-600 leading-relaxed"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 4: INTERACTIVE LEAFLET MAP PICKER
+       ========================================================= -->
+  <div id="map-picker-modal" class="fixed inset-0 z-[60] hidden modal-backdrop flex items-center justify-center p-3 sm:p-5">
+    <div class="glass-strong rounded-3xl w-full max-w-xl overflow-hidden animate-modal-pop">
+      <div class="px-5 py-3.5 border-b border-slate-200/60 flex items-center justify-between">
+        <h3 id="map-picker-title" class="font-bold text-base text-slate-800">ปักหมุดพิกัดสถานที่</h3>
+        <button type="button" id="close-map-picker" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div class="flex gap-2">
+          <input type="text" id="map-picker-search" placeholder="ค้นหาชื่อสถานที่ เช่น Tokyo Tower, Chiang Mai..." class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
+          <button type="button" id="map-picker-search-btn" class="btn-primary px-4 py-2 rounded-xl text-xs font-medium">ค้นหา</button>
+        </div>
+        <div id="leaflet-picker-canvas" class="w-full h-72 rounded-2xl border border-white shadow-inner"></div>
+        <div class="flex items-center justify-between text-xs">
+          <span class="text-slate-500">คลิกหรือลากหมุดบนแผนที่เพื่อเลือกพิกัด</span>
+          <span id="map-picker-coords-label" class="font-mono text-sky-700 font-medium">-</span>
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" id="cancel-map-picker" class="btn-glass px-4 py-2 rounded-xl text-xs font-medium">ยกเลิก</button>
+          <button type="button" id="confirm-map-picker" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold">ใช้พิกัดนี้</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Application Entry Point -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
