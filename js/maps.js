@@ -406,7 +406,7 @@ export function openMapPicker({ lat, lng, initialQuery = '', title = 'ค้น�
   if (!modal) return;
 
   pickerCallback = onConfirm;
-  pickerMeta = { mapUrl: '', placeName: '' };
+  pickerMeta = { mapUrl: '', placeName: '', fromLink: false };
   pickerCoords = {
     lat: lat != null && !isNaN(lat) ? Number(lat) : 13.7563,
     lng: lng != null && !isNaN(lng) ? Number(lng) : 100.5018
@@ -534,7 +534,12 @@ export function initMapPickerControls() {
     if (parsed.lat !== null && parsed.lng !== null) {
       updatePickerPosition(parsed.lat, parsed.lng, 16);
       pickerMeta.mapUrl = val;
-      if (parsed.placeHint) pickerMeta.placeName = parsed.placeHint;
+      if (parsed.placeHint) {
+        pickerMeta.placeName = parsed.placeHint;
+        pickerMeta.fromLink = true;
+        const searchBox = document.getElementById('map-picker-search');
+        if (searchBox) searchBox.value = parsed.placeHint;
+      }
       if (pasteStatus) {
         pasteStatus.innerHTML = `<span class="text-emerald-600 font-medium">✓ ปักหมุดตรงจุดจาก Google Maps แล้ว! ${parsed.placeHint ? `(${parsed.placeHint})` : ''}</span>`;
       }
@@ -553,7 +558,8 @@ export function initMapPickerControls() {
       pickerCallback({
         ...pickerCoords,
         mapUrl: pickerMeta.mapUrl || `https://www.google.com/maps/search/?api=1&query=${pickerCoords.lat},${pickerCoords.lng}`,
-        placeName: pickerMeta.placeName || ''
+        placeName: pickerMeta.placeName || '',
+        fromLink: Boolean(pickerMeta.fromLink)
       });
     }
     closeModal();

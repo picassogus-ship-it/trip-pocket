@@ -110,12 +110,17 @@ export function initMemories(callbacks) {
     if (parsed.lat != null && parsed.lng != null) {
       document.getElementById('mem-lat').value = parsed.lat;
       document.getElementById('mem-lng').value = parsed.lng;
+      const placeEl = document.getElementById('mem-place');
+      if (parsed.placeHint && placeEl) {
+        placeEl.value = parsed.placeHint;
+      }
       document.getElementById('mem-coord-label').textContent =
-        `✓ พิกัด: ${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)}`;
+        `✓ พิกัด: ${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)}${parsed.placeHint ? ` • ใส่ชื่อ "${parsed.placeHint}" ให้อัตโนมัติ` : ''}`;
     }
   };
   memMapInput?.addEventListener('input', () => parseMemMap(false));
   memMapInput?.addEventListener('blur', () => parseMemMap(true));
+  memMapInput?.addEventListener('paste', () => setTimeout(() => parseMemMap(true), 80));
 
   // Map picker button for memory
   document.getElementById('mem-pick-map-btn')?.addEventListener('click', () => {
@@ -128,13 +133,13 @@ export function initMemories(callbacks) {
       lng: lngEl.value ? parseFloat(lngEl.value) : null,
       initialQuery: [placeEl?.value.trim(), loc.province].filter(Boolean).join(' '),
       title: 'ค้นหาและปักหมุดสถานที่ความทรงจำ (Google Maps)',
-      onConfirm: ({ lat, lng, mapUrl, placeName }) => {
+      onConfirm: ({ lat, lng, mapUrl, placeName, fromLink }) => {
         latEl.value = lat;
         lngEl.value = lng;
         if (mapUrl && memMapInput) memMapInput.value = mapUrl;
-        if (placeName && placeEl && !placeEl.value.trim()) placeEl.value = placeName;
+        if (placeName && placeEl && (fromLink || !placeEl.value.trim())) placeEl.value = placeName;
         document.getElementById('mem-coord-label').textContent =
-          `✓ ปักหมุดแล้ว: ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+          `✓ ปักหมุดแล้ว: ${lat.toFixed(4)}, ${lng.toFixed(4)}${placeName ? ` • ใส่ชื่อ "${placeName}" ให้อัตโนมัติ` : ''}`;
       }
     });
   });

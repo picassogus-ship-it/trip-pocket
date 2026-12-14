@@ -137,14 +137,16 @@ export function initPlanner(callbacks) {
       lng: lngEl.value ? parseFloat(lngEl.value) : null,
       initialQuery,
       title: 'ค้นหาและปักหมุดสถานที่ (Google Maps)',
-      onConfirm: ({ lat, lng, mapUrl, placeName }) => {
+      onConfirm: ({ lat, lng, mapUrl, placeName, fromLink }) => {
         latEl.value = lat;
         lngEl.value = lng;
         if (mapUrl) stopMapInput.value = mapUrl;
-        if (placeName && !nameEl.value.trim()) nameEl.value = placeName;
+        if (placeName && (fromLink || !nameEl.value.trim())) {
+          nameEl.value = placeName;
+        }
         const badge = document.getElementById('stop-coord-status');
         if (badge) {
-          badge.innerHTML = `<span class="text-emerald-600 font-medium">✓ ปักหมุดแล้ว (${lat.toFixed(4)}, ${lng.toFixed(4)}) — พร้อมคำนวณระยะทาง &amp; จัดเรียงอัตโนมัติ</span>`;
+          badge.innerHTML = `<span class="text-emerald-600 font-medium">✓ ปักหมุดแล้ว (${lat.toFixed(4)}, ${lng.toFixed(4)})${placeName ? ` • ใส่ชื่อ "${placeName}" ให้อัตโนมัติ` : ''}</span>`;
         }
       }
     });
@@ -189,10 +191,10 @@ async function analyzeStopLinkUI(allowRemoteResolve) {
   if (parsed.lat !== null && parsed.lng !== null) {
     latEl.value = parsed.lat;
     lngEl.value = parsed.lng;
-    badge.innerHTML = `<span class="text-emerald-600 font-medium">✓ วิเคราะห์พิกัดสำเร็จ (${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)}) — พร้อมคำนวณระยะทาง!</span>`;
-    if (parsed.placeHint && !nameEl.value.trim()) {
+    if (parsed.placeHint) {
       nameEl.value = parsed.placeHint;
     }
+    badge.innerHTML = `<span class="text-emerald-600 font-medium">✓ วิเคราะห์พิกัดสำเร็จ (${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)})${parsed.placeHint ? ` • ใส่ชื่อ "${parsed.placeHint}" ให้อัตโนมัติ` : ''}</span>`;
   } else if (parsed.isShortLink) {
     badge.innerHTML = `<span class="text-amber-600">ลิ้งก์แชร์สั้น — กดปุ่ม "ค้นหา / ปักหมุด" เพื่อระบุพิกัดให้คำนวณระยะทางได้แม่นยำ (ปุ่มนำทางยังคงใช้ได้ปกติ)</span>`;
   } else {
@@ -608,10 +610,15 @@ function renderDraftHotels() {
           if (parsed.lat !== null && parsed.lng !== null) {
             draftTrip.hotels[idx].lat = parsed.lat;
             draftTrip.hotels[idx].lng = parsed.lng;
+            if (parsed.placeHint) {
+              draftTrip.hotels[idx].name = parsed.placeHint;
+              const nameInp = row.querySelector('[data-h-field="name"]');
+              if (nameInp) nameInp.value = parsed.placeHint;
+            }
             const coordEl = row.querySelector(`[data-h-coord="${idx}"]`);
             if (coordEl) {
               coordEl.className = 'text-[11px] text-emerald-600';
-              coordEl.textContent = `✓ พิกัดโรงแรม: ${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)} (ใช้เป็นจุดเริ่มเส้นทางอัตโนมัติ)`;
+              coordEl.textContent = `✓ พิกัดโรงแรม: ${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)}${parsed.placeHint ? ` • ใส่ชื่อ "${parsed.placeHint}" ให้อัตโนมัติ` : ' (ใช้เป็นจุดเริ่มเส้นทางอัตโนมัติ)'}`;
             }
           }
         }
@@ -619,6 +626,7 @@ function renderDraftHotels() {
       };
       inp.addEventListener('input', () => syncField(false));
       inp.addEventListener('blur', () => syncField(true));
+      inp.addEventListener('paste', () => setTimeout(() => syncField(true), 80));
     });
 
     row.querySelector(`[data-h-pin="${idx}"]`)?.addEventListener('click', () => {
@@ -629,11 +637,11 @@ function renderDraftHotels() {
         lng: h.lng,
         initialQuery: h.name || '',
         title: `ค้นหาและปักหมุดโรงแรม: ${h.name || 'ที่พัก'}`,
-        onConfirm: ({ lat, lng, mapUrl, placeName }) => {
+        onConfirm: ({ lat, lng, mapUrl, placeName, fromLink }) => {
           h.lat = lat;
           h.lng = lng;
           if (mapUrl) h.mapUrl = mapUrl;
-          if (!h.name && placeName) h.name = placeName;
+          if (placeName && (fromLink || !h.name)) h.name = placeName;
           renderDraftHotels();
           updateSaveButtonsSummary();
         }
