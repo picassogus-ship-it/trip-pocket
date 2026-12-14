@@ -1,21 +1,16 @@
-// Trip Pocket — Google Maps Analyzer, Free OSRM Distance/Duration & Leaflet Maps
+// Trip Pocket — Google Maps Analyzer, Free OSRM Distance/Duration, Route Optimizer & Google-Style Map Picker
+
+import { resolveShortMapLinkViaScript } from './cloud.js';
 
 const routeCache = new Map();
 
 /**
  * Parse latitude, longitude and optional place name from common Google Maps URLs
- * Supports:
- * - https://www.google.com/maps/place/Name/@13.7563,100.5018,17z/...
- * - https://www.google.com/maps/...!3d35.7147651!4d139.7966553...
- * - https://maps.google.com/?q=13.7563,100.5018
- * - https://www.google.com/maps/search/?api=1&query=13.7563,100.5018
- * - Plain coordinates: "13.7563, 100.5018"
  */
 export function parseGoogleMapsLink(rawUrl) {
   const input = String(rawUrl || '').trim();
   if (!input) return { lat: null, lng: null, placeHint: '', isShortLink: false };
 
-  // Plain coordinate pair
   const plainMatch = input.match(/^(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)$/);
   if (plainMatch) {
     return {
@@ -30,7 +25,7 @@ export function parseGoogleMapsLink(rawUrl) {
   let lng = null;
   let placeHint = '';
 
-  // Priority 1: Exact pin !3dLAT!4dLNG (more accurate than viewport @lat,lng)
+  // Priority 1: Exact pin !3dLAT!4dLNG
   const pinMatch = input.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
   if (pinMatch) {
     lat = parseFloat(pinMatch[1]);
@@ -83,7 +78,26 @@ export function parseGoogleMapsLink(rawUrl) {
 }
 
 /**
- * Build a 100% Free Direct Google Maps Link (either directions from origin -> dest, or open destination)
+ * Parse a Google Maps URL and automatically expand short links (maps.app.goo.gl) via Apps Script if needed
+ */
+export async function parseOrExpandGoogleMapsLink(rawUrl) {
+  const input = String(rawUrl || '').trim();
+  let parsed = parseGoogleMapsLink(input);
+  if (parsed.lat !== null && parsed.lng !== null) {
+    return { ...parsed, expandedUrl: input };
+  }
+  if (parsed.isShortLink) {
+    const expanded = await resolveShortMapLinkViaScript(input);
+    if (expanded) {
+      const expandedParsed = parseGoogleMapsLink(expanded);
+      return { ...expandedParsed, expandedUrl: expanded, isShortLink: true };
+    }
+  }
+  return { ...parsed, expandedUrl: input };
+}
+
+/**
+ * Build a 100% Free Direct Google Maps Directions URL
  */
 export function buildGoogleMapsDirectionUrl(origin, destination) {
   const toParam = (pt) => {
@@ -98,26 +112,19 @@ export function buildGoogleMapsDirectionUrl(origin, destination) {
   const destParam = toParam(destination);
   const origParam = toParam(origin);
 
-  // If destination has no coords/label, fallback to its raw mapUrl
-  if (!destParam && destination?.mapUrl) {
-    return destination.mapUrl;
-  }
+  if (!destParam && destination?.mapUrl) return destination.mapUrl;
 
   if (origParam && destParam) {
     return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origParam)}&destination=${encodeURIComponent(destParam)}&travelmode=driving`;
   }
-
   if (destParam) {
     return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destParam)}&travelmode=driving`;
   }
-
   return destination?.mapUrl || 'https://www.google.com/maps';
 }
 
 export function buildGoogleMapsPlaceUrl(item) {
-  if (item?.mapUrl && /^https?:\/\//i.test(item.mapUrl)) {
-    return item.mapUrl;
-  }
+  if (item?.mapUrl && /^https?:\/\//i.test(item.mapUrl)) return item.mapUrl;
   if (item?.lat != null && item?.lng != null) {
     return `https://www.google.com/maps/search/?api=1&query=${item.lat},${item.lng}`;
   }
@@ -126,7 +133,7 @@ export function buildGoogleMapsPlaceUrl(item) {
 }
 
 /**
- * Haversine distance in km (offline fallback)
+ * Haversine distance in km
  */
 export function haversineKm(lat1, lng1, lat2, lng2) {
   const R = 6371;
@@ -160,7 +167,6 @@ export function formatDuration(minutes) {
 
 /**
  * Estimate travel distance & duration between 2 points using Free OSRM Public API
- * Automatically falls back to Haversine + road-factor estimation if offline or across oceans
  */
 export async function estimateRouteSegment(fromPt, toPt) {
   if (
@@ -172,13 +178,10 @@ export async function estimateRouteSegment(fromPt, toPt) {
   }
 
   const key = `${fromPt.lat},${fromPt.lng}->${toPt.lat},${toPt.lng}`;
-  if (routeCache.has(key)) {
-    return routeCache.get(key);
-  }
+  if (routeCache.has(key)) return routeCache.get(key);
 
   const straightKm = haversineKm(fromPt.lat, fromPt.lng, toPt.lat, toPt.lng);
 
-  // If very far (> 1500km, likely flight) don't query car road routing
   if (straightKm > 1500) {
     const flightMins = Math.round((straightKm / 780) * 60 + 35);
     const res = {
@@ -192,7 +195,6 @@ export async function estimateRouteSegment(fromPt, toPt) {
     return res;
   }
 
-  // Try free OSRM public road routing with short timeout
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3500);
@@ -216,10 +218,9 @@ export async function estimateRouteSegment(fromPt, toPt) {
       }
     }
   } catch (_) {
-    // Silent fallback to Haversine
+    // Fallback to Haversine
   }
 
-  // Road-factor estimate fallback
   const estRoadKm = straightKm * 1.25;
   const avgSpeedKmh = estRoadKm < 10 ? 28 : estRoadKm < 50 ? 45 : 68;
   const estMins = Math.max(2, (estRoadKm / avgSpeedKmh) * 60);
@@ -235,18 +236,177 @@ export async function estimateRouteSegment(fromPt, toPt) {
 }
 
 // ==========================================
-// Interactive Leaflet Map Picker Modal
+// 1-Click Automatic Nearest-Neighbor Route Optimizer (Per Day)
+// Starts from the Hotel (or first pinned stop), chains nearest -> nearest -> farthest!
+// ==========================================
+export function optimizeStopsByDistance(stops, hotels = []) {
+  const validCoord = (p) =>
+    p && p.lat !== null && p.lat !== undefined && p.lng !== null && p.lng !== undefined && !isNaN(Number(p.lat)) && !isNaN(Number(p.lng));
+
+  // Find best hotel for a given date
+  const getHotelForDate = (dateKey) => {
+    const withCoords = (hotels || []).filter(validCoord);
+    if (withCoords.length === 0) return null;
+    const match = withCoords.find(
+      (h) => (!h.checkIn || dateKey >= h.checkIn) && (!h.checkOut || dateKey <= h.checkOut)
+    );
+    return match || withCoords[0];
+  };
+
+  // Group stops by date preserving date order
+  const grouped = new Map();
+  (stops || []).forEach((s) => {
+    const k = s.date || 'ยังไม่ระบุวัน';
+    if (!grouped.has(k)) grouped.set(k, []);
+    grouped.get(k).push({ ...s });
+  });
+
+  const optimizedAll = [];
+  let totalBeforeKm = 0;
+  let totalAfterKm = 0;
+  let missingCoordsCount = 0;
+  let optimizedDaysCount = 0;
+
+  const computePathKm = (startPt, list) => {
+    let km = 0;
+    let prev = startPt;
+    for (const s of list) {
+      if (validCoord(prev) && validCoord(s)) {
+        km += haversineKm(Number(prev.lat), Number(prev.lng), Number(s.lat), Number(s.lng));
+      }
+      if (validCoord(s)) prev = s;
+    }
+    return km;
+  };
+
+  for (const [dateKey, dayStops] of grouped.entries()) {
+    const timeSlots = dayStops.map((s) => s.time || '');
+    const withCoords = dayStops.filter(validCoord);
+    const withoutCoords = dayStops.filter((s) => !validCoord(s));
+    missingCoordsCount += withoutCoords.length;
+
+    const startHotel = getHotelForDate(dateKey);
+    totalBeforeKm += computePathKm(startHotel, dayStops);
+
+    if (withCoords.length <= 1) {
+      optimizedAll.push(...dayStops);
+      totalAfterKm += computePathKm(startHotel, dayStops);
+      continue;
+    }
+
+    optimizedDaysCount++;
+    const remaining = [...withCoords];
+    const ordered = [];
+
+    // Starting anchor: Hotel if available; otherwise first pinned stop
+    let currentAnchor = startHotel;
+    if (!currentAnchor) {
+      const first = remaining.shift();
+      ordered.push(first);
+      currentAnchor = first;
+    }
+
+    // Greedy nearest-neighbor chaining from anchor -> nearest -> next nearest -> ... -> farthest
+    while (remaining.length > 0) {
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < remaining.length; i++) {
+        const d = haversineKm(
+          Number(currentAnchor.lat),
+          Number(currentAnchor.lng),
+          Number(remaining[i].lat),
+          Number(remaining[i].lng)
+        );
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      const nextStop = remaining.splice(bestIdx, 1)[0];
+      ordered.push(nextStop);
+      currentAnchor = nextStop;
+    }
+
+    const mergedDay = [...ordered, ...withoutCoords];
+    // Reassign the original day's sorted time slots so timeline stays chronological
+    mergedDay.forEach((s, idx) => {
+      if (timeSlots[idx]) s.time = timeSlots[idx];
+    });
+
+    totalAfterKm += computePathKm(startHotel, mergedDay);
+    optimizedAll.push(...mergedDay);
+  }
+
+  return {
+    stops: optimizedAll,
+    beforeKm: totalBeforeKm,
+    afterKm: totalAfterKm,
+    savedKm: Math.max(0, totalBeforeKm - totalAfterKm),
+    missingCoordsCount,
+    optimizedDaysCount
+  };
+}
+
+// ==========================================
+// Interactive Google-Powered Map Picker Modal
 // ==========================================
 let pickerMap = null;
 let pickerMarker = null;
+let pickerTileLayer = null;
 let pickerCallback = null;
 let pickerCoords = { lat: 13.7563, lng: 100.5018 };
+let pickerMeta = { mapUrl: '', placeName: '' };
 
-export function openMapPicker({ lat, lng, title = 'ปักหมุดพิกัดสถานที่', onConfirm }) {
+const TILE_LAYERS = {
+  google: {
+    url: 'https://mt1.google.com/vt/lyrs=m&hl=th&x={x}&y={y}&z={z}',
+    attribution: '&copy; Google Maps'
+  },
+  satellite: {
+    url: 'https://mt1.google.com/vt/lyrs=y&hl=th&x={x}&y={y}&z={z}',
+    attribution: '&copy; Google Satellite'
+  },
+  osm: {
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap'
+  }
+};
+
+function setPickerTileLayer(mode) {
+  if (!pickerMap || !window.L) return;
+  const spec = TILE_LAYERS[mode] || TILE_LAYERS.google;
+  if (pickerTileLayer) pickerMap.removeLayer(pickerTileLayer);
+  pickerTileLayer = L.tileLayer(spec.url, {
+    maxZoom: 20,
+    attribution: spec.attribution
+  }).addTo(pickerMap);
+
+  document.querySelectorAll('[data-map-layer]').forEach((btn) => {
+    const active = btn.getAttribute('data-map-layer') === mode;
+    btn.classList.toggle('bg-sky-500', active);
+    btn.classList.toggle('text-white', active);
+    btn.classList.toggle('bg-white/80', !active);
+    btn.classList.toggle('text-slate-600', !active);
+  });
+}
+
+function updatePickerPosition(newLat, newLng, zoom = null) {
+  pickerCoords = {
+    lat: Number(Number(newLat).toFixed(6)),
+    lng: Number(Number(newLng).toFixed(6))
+  };
+  if (pickerMarker) pickerMarker.setLatLng([pickerCoords.lat, pickerCoords.lng]);
+  if (pickerMap && zoom) pickerMap.setView([pickerCoords.lat, pickerCoords.lng], zoom);
+  const label = document.getElementById('map-picker-coords-label');
+  if (label) label.textContent = `${pickerCoords.lat.toFixed(5)}, ${pickerCoords.lng.toFixed(5)}`;
+}
+
+export function openMapPicker({ lat, lng, initialQuery = '', title = 'ค้นหาและปักหมุดสถานที่ (Google Maps)', onConfirm }) {
   const modal = document.getElementById('map-picker-modal');
   if (!modal) return;
 
   pickerCallback = onConfirm;
+  pickerMeta = { mapUrl: '', placeName: '' };
   pickerCoords = {
     lat: lat != null && !isNaN(lat) ? Number(lat) : 13.7563,
     lng: lng != null && !isNaN(lng) ? Number(lng) : 100.5018
@@ -255,40 +415,83 @@ export function openMapPicker({ lat, lng, title = 'ปักหมุดพิ�
   document.getElementById('map-picker-title').textContent = title;
   document.getElementById('map-picker-coords-label').textContent =
     `${pickerCoords.lat.toFixed(5)}, ${pickerCoords.lng.toFixed(5)}`;
-  document.getElementById('map-picker-search').value = '';
+  const searchEl = document.getElementById('map-picker-search');
+  if (searchEl) searchEl.value = initialQuery || '';
+  const pasteEl = document.getElementById('map-picker-gmap-paste');
+  if (pasteEl) pasteEl.value = '';
+  const pasteStatus = document.getElementById('map-picker-paste-status');
+  if (pasteStatus) pasteStatus.textContent = '';
+  const resultsEl = document.getElementById('map-picker-results');
+  if (resultsEl) {
+    resultsEl.innerHTML = '';
+    resultsEl.classList.add('hidden');
+  }
+
   modal.classList.remove('hidden');
 
   setTimeout(() => {
     if (!window.L) return;
     if (!pickerMap) {
-      pickerMap = L.map('leaflet-picker-canvas').setView([pickerCoords.lat, pickerCoords.lng], 12);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap'
-      }).addTo(pickerMap);
+      pickerMap = L.map('leaflet-picker-canvas').setView([pickerCoords.lat, pickerCoords.lng], 13);
+      setPickerTileLayer('google');
 
       pickerMarker = L.marker([pickerCoords.lat, pickerCoords.lng], { draggable: true }).addTo(pickerMap);
 
-      const updatePos = (newLat, newLng) => {
-        pickerCoords = {
-          lat: Number(newLat.toFixed(6)),
-          lng: Number(newLng.toFixed(6))
-        };
-        pickerMarker.setLatLng([pickerCoords.lat, pickerCoords.lng]);
-        document.getElementById('map-picker-coords-label').textContent =
-          `${pickerCoords.lat.toFixed(5)}, ${pickerCoords.lng.toFixed(5)}`;
-      };
-
-      pickerMap.on('click', (e) => updatePos(e.latlng.lat, e.latlng.lng));
+      pickerMap.on('click', (e) => updatePickerPosition(e.latlng.lat, e.latlng.lng));
       pickerMarker.on('dragend', () => {
         const p = pickerMarker.getLatLng();
-        updatePos(p.lat, p.lng);
+        updatePickerPosition(p.lat, p.lng);
       });
     } else {
       pickerMap.invalidateSize();
-      pickerMap.setView([pickerCoords.lat, pickerCoords.lng], 12);
-      pickerMarker.setLatLng([pickerCoords.lat, pickerCoords.lng]);
+      updatePickerPosition(pickerCoords.lat, pickerCoords.lng, 14);
     }
   }, 120);
+}
+
+async function runMultiSourcePlaceSearch(query) {
+  const results = [];
+  const seen = new Set();
+  const addItem = (name, sub, lat, lng) => {
+    const key = `${Number(lat).toFixed(3)},${Number(lng).toFixed(3)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    results.push({ name, sub, lat: Number(lat), lng: Number(lng) });
+  };
+
+  // Source 1: Nominatim with Thai + English language support
+  try {
+    const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=th,en&q=${encodeURIComponent(query)}`;
+    const r = await fetch(nomUrl);
+    if (r.ok) {
+      const list = await r.json();
+      (list || []).forEach((item) => {
+        const parts = String(item.display_name || '').split(',').map((s) => s.trim());
+        addItem(parts[0] || query, parts.slice(1, 4).join(', '), item.lat, item.lon);
+      });
+    }
+  } catch (_) {}
+
+  // Source 2: Photon (Komoot) — great fuzzy matching for POIs
+  if (results.length < 4) {
+    try {
+      const phUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=6`;
+      const r = await fetch(phUrl);
+      if (r.ok) {
+        const data = await r.json();
+        (data.features || []).forEach((f) => {
+          const p = f.properties || {};
+          const [lng, lat] = f.geometry?.coordinates || [];
+          if (lat != null && lng != null) {
+            const sub = [p.city || p.county || p.state, p.country].filter(Boolean).join(', ');
+            addItem(p.name || p.street || query, sub, lat, lng);
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  return results.slice(0, 6);
 }
 
 export function initMapPickerControls() {
@@ -299,45 +502,137 @@ export function initMapPickerControls() {
   document.getElementById('close-map-picker')?.addEventListener('click', closeModal);
   document.getElementById('cancel-map-picker')?.addEventListener('click', closeModal);
 
+  // Layer switch buttons (Google Map / Satellite / OSM)
+  document.querySelectorAll('[data-map-layer]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setPickerTileLayer(btn.getAttribute('data-map-layer'));
+    });
+  });
+
+  // Direct "Open in Google Maps" search button
+  document.getElementById('map-picker-open-gmaps-btn')?.addEventListener('click', () => {
+    const q = document.getElementById('map-picker-search')?.value.trim() || '';
+    const url = q
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`
+      : `https://www.google.com/maps/@${pickerCoords.lat},${pickerCoords.lng},15z`;
+    window.open(url, '_blank', 'noopener');
+  });
+
+  // Instant Google Maps Link paste box (auto-expands short maps.app.goo.gl links too!)
+  const pasteInput = document.getElementById('map-picker-gmap-paste');
+  const pasteStatus = document.getElementById('map-picker-paste-status');
+  const handlePasteLink = async () => {
+    const val = pasteInput?.value.trim() || '';
+    if (!val) {
+      if (pasteStatus) pasteStatus.textContent = '';
+      return;
+    }
+    if (pasteStatus) {
+      pasteStatus.innerHTML = `<span class="text-sky-600">กำลังดึงพิกัดจากลิ้งก์ Google Maps...</span>`;
+    }
+    const parsed = await parseOrExpandGoogleMapsLink(val);
+    if (parsed.lat !== null && parsed.lng !== null) {
+      updatePickerPosition(parsed.lat, parsed.lng, 16);
+      pickerMeta.mapUrl = val;
+      if (parsed.placeHint) pickerMeta.placeName = parsed.placeHint;
+      if (pasteStatus) {
+        pasteStatus.innerHTML = `<span class="text-emerald-600 font-medium">✓ ปักหมุดตรงจุดจาก Google Maps แล้ว! ${parsed.placeHint ? `(${parsed.placeHint})` : ''}</span>`;
+      }
+    } else {
+      if (pasteStatus) {
+        pasteStatus.innerHTML = `<span class="text-amber-600">ยังไม่พบพิกัดในลิ้งก์นี้ ลองก๊อปลิ้งก์แชร์จาก Google Maps หรือคลิกปักหมุดบนแผนที่ได้เลย</span>`;
+      }
+    }
+  };
+  pasteInput?.addEventListener('change', handlePasteLink);
+  pasteInput?.addEventListener('paste', () => setTimeout(handlePasteLink, 60));
+
+  // Confirm button returns coords + optional Google Map URL & place name
   document.getElementById('confirm-map-picker')?.addEventListener('click', () => {
     if (typeof pickerCallback === 'function') {
-      pickerCallback({ ...pickerCoords });
+      pickerCallback({
+        ...pickerCoords,
+        mapUrl: pickerMeta.mapUrl || `https://www.google.com/maps/search/?api=1&query=${pickerCoords.lat},${pickerCoords.lng}`,
+        placeName: pickerMeta.placeName || ''
+      });
     }
     closeModal();
   });
 
-  // Free OpenStreetMap Nominatim place search
-  document.getElementById('map-picker-search-btn')?.addEventListener('click', async () => {
-    const query = document.getElementById('map-picker-search').value.trim();
-    if (!query || !pickerMap) return;
+  // Search button & Enter key with multi-result dropdown
+  const triggerSearch = async () => {
+    const query = document.getElementById('map-picker-search')?.value.trim() || '';
+    const resultsEl = document.getElementById('map-picker-results');
     const btn = document.getElementById('map-picker-search-btn');
+    if (!query || !resultsEl) return;
+
+    // If user pasted a Google Maps link or coordinates directly into the search bar, parse it right away!
+    if (/google\.com\/maps|maps\.app\.goo\.gl|goo\.gl\/maps|^-?\d+\.\d+\s*,\s*-?\d+\.\d+$/i.test(query)) {
+      if (pasteInput) pasteInput.value = query;
+      await handlePasteLink();
+      return;
+    }
+
     btn.disabled = true;
-    btn.textContent = 'กำลังค้นหา...';
-    try {
-      const resp = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`
-      );
-      const list = await resp.json();
-      if (list && list[0]) {
-        const lat = parseFloat(list[0].lat);
-        const lng = parseFloat(list[0].lon);
-        pickerCoords = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
-        pickerMap.setView([lat, lng], 14);
-        pickerMarker.setLatLng([lat, lng]);
-        document.getElementById('map-picker-coords-label').textContent =
-          `${pickerCoords.lat.toFixed(5)}, ${pickerCoords.lng.toFixed(5)}`;
-      }
-    } catch (err) {
-      console.warn('Nominatim search failed:', err);
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'ค้นหา';
+    btn.textContent = 'ค้นหา...';
+    resultsEl.classList.remove('hidden');
+    resultsEl.innerHTML = `<div class="p-2.5 text-xs text-slate-500">กำลังค้นหา "${query}"...</div>`;
+
+    const list = await runMultiSourcePlaceSearch(query);
+    btn.disabled = false;
+    btn.textContent = 'ค้นหา';
+
+    if (list.length === 0) {
+      resultsEl.innerHTML = `
+        <div class="p-3 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+          <span>ไม่พบชื่อนี้ในแผนที่ฟรี กดค้นหาบน Google Maps โดยตรงแล้ววางลิ้งก์แชร์ได้เลย</span>
+          <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-sky-500 text-white font-medium">
+            เปิด Google Maps ↗
+          </a>
+        </div>
+      `;
+      return;
+    }
+
+    resultsEl.innerHTML = list
+      .map(
+        (item, idx) => `
+        <button type="button" data-pick-res="${idx}" class="w-full text-left px-3 py-2 hover:bg-sky-50 border-b border-slate-100 last:border-0 transition flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-slate-800 truncate">${item.name}</div>
+            <div class="text-[11px] text-slate-400 truncate">${item.sub || ''}</div>
+          </div>
+          <span class="text-[10px] text-sky-600 shrink-0 pt-0.5">เลือก</span>
+        </button>
+      `
+      )
+      .join('');
+
+    resultsEl.querySelectorAll('[data-pick-res]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const chosen = list[Number(b.getAttribute('data-pick-res'))];
+        if (!chosen) return;
+        updatePickerPosition(chosen.lat, chosen.lng, 16);
+        pickerMeta.placeName = chosen.name;
+        resultsEl.classList.add('hidden');
+      });
+    });
+
+    // Also jump map to first result immediately for preview
+    updatePickerPosition(list[0].lat, list[0].lng, 15);
+  };
+
+  document.getElementById('map-picker-search-btn')?.addEventListener('click', triggerSearch);
+  document.getElementById('map-picker-search')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      triggerSearch();
     }
   });
 }
 
 // ==========================================
-// World Memories Interactive Map (Leaflet)
+// World Memories Interactive Map (Leaflet with Google Maps Thai tiles)
 // ==========================================
 let worldMap = null;
 let worldMarkersLayer = null;
@@ -348,8 +643,9 @@ export function renderWorldMemoriesMap(containerId, memories) {
 
   if (!worldMap) {
     worldMap = L.map(containerId).setView([20, 100], 3);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap'
+    L.tileLayer('https://mt1.google.com/vt/lyrs=m&hl=th&x={x}&y={y}&z={z}', {
+      maxZoom: 19,
+      attribution: '&copy; Google Maps'
     }).addTo(worldMap);
     worldMarkersLayer = L.layerGroup().addTo(worldMap);
   } else {

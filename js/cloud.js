@@ -1,6 +1,6 @@
 // Trip Pocket — Supabase PostgreSQL & Google Drive (Apps Script) Cloud Connectors
 
-import { fileToBase64 } from './utils.js';
+import { fileToBase64, getPhoneVariants } from './utils.js';
 
 const CONFIG_KEY = 'tp_cloud_config_v1';
 
@@ -83,20 +83,23 @@ export async function testSupabaseConnection() {
 export async function sbFindUserByPhone(phone) {
   const client = getSupabaseClient();
   if (!client) return null;
+  const variants = getPhoneVariants(phone);
+  if (!variants.length) return null;
   const { data, error } = await client
     .from('tp_users')
     .select('*')
-    .eq('phone', phone)
-    .maybeSingle();
+    .in('phone', variants)
+    .limit(1);
   if (error) throw error;
-  if (!data) return null;
+  const row = Array.isArray(data) && data.length > 0 ? data[0] : null;
+  if (!row) return null;
   return {
-    id: data.id,
-    name: data.name,
-    phone: data.phone,
-    passwordHash: data.password_hash,
-    avatar: data.avatar || '',
-    createdAt: data.created_at
+    id: row.id,
+    name: row.name,
+    phone: row.phone,
+    passwordHash: row.password_hash,
+    avatar: row.avatar || '',
+    createdAt: row.created_at
   };
 }
 

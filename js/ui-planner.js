@@ -1,4 +1,4 @@
-// Trip Pocket — Page 3: Trip Planner (Trips List, Hotels + Direct Map, Day/Time Itinerary, Google Maps Analyzer, Packing Checklist)
+// Trip Pocket — Page 3: Trip Planner (Trips List, Hotels + Direct Map, Day/Time Itinerary, Auto Route Optimizer, Dependent Country/Province Dropdowns & Packing Checklist)
 
 import {
   state,
@@ -23,12 +23,15 @@ import {
 } from './utils.js';
 import {
   parseGoogleMapsLink,
+  parseOrExpandGoogleMapsLink,
   buildGoogleMapsDirectionUrl,
-  buildGoogleMapsPlaceUrl,
   estimateRouteSegment,
+  optimizeStopsByDistance,
+  formatDistance,
   openMapPicker
 } from './maps.js';
-import { resolveShortMapLinkViaScript, getCloudConfig } from './cloud.js';
+import { bindLocationDropdowns } from './locations.js';
+import { getCloudConfig } from './cloud.js';
 import { openUpcomingTripPopup } from './ui-dashboard.js';
 
 let plannerCallbacks = {
@@ -37,6 +40,8 @@ let plannerCallbacks = {
 
 // Active draft trip being edited
 let draftTrip = null;
+let editingStopId = null;
+let stopLocationApi = null;
 
 const CATEGORY_MAP = {
   attraction: { label: 'ที่เที่ยว', icon: 'landmark', color: 'bg-sky-100 text-sky-700' },
@@ -49,6 +54,14 @@ const CATEGORY_MAP = {
 export function initPlanner(callbacks) {
   plannerCallbacks = { ...plannerCallbacks, ...callbacks };
 
+  // Bind dependent Country -> Province dropdowns
+  stopLocationApi = bindLocationDropdowns({
+    countrySelectId: 'stop-country-select',
+    countryCustomId: 'stop-country-custom',
+    provinceSelectId: 'stop-province-select',
+    provinceCustomId: 'stop-province-custom'
+  });
+
   // Create new trip button
   document.getElementById('planner-new-trip-btn')?.addEventListener('click', () => {
     openTripEditor(null);
@@ -57,15 +70,18 @@ export function initPlanner(callbacks) {
   // Back to trips list button
   document.getElementById('planner-back-list-btn')?.addEventListener('click', () => {
     draftTrip = null;
+    editingStopId = null;
     renderPlanner();
   });
 
-  // Save trip button
+  // Save trip buttons (both top and bottom)
   document.getElementById('planner-save-trip-btn')?.addEventListener('click', handleSaveTrip);
+  document.getElementById('planner-save-trip-btn-bottom')?.addEventListener('click', handleSaveTrip);
 
   // Add hotel button
   document.getElementById('planner-add-hotel-btn')?.addEventListener('click', () => {
     if (!draftTrip) return;
+    syncHotelsFromDOM();
     draftTrip.hotels.push({
       id: uid('ht'),
       name: '',
@@ -76,33 +92,59 @@ export function initPlanner(callbacks) {
       lng: null
     });
     renderDraftHotels();
+    updateSaveButtonsSummary();
   });
 
-  // Add stop form submit
-  document.getElementById('planner-add-stop-form')?.addEventListener('submit', handleAddStop);
+  // Add / Update stop form submit
+  document.getElementById('planner-add-stop-form')?.addEventListener('submit', handleAddOrUpdateStop);
+
+  // Cancel editing a stop
+  document.getElementById('stop-cancel-edit-btn')?.addEventListener('click', () => {
+    editingStopId = null;
+    resetStopForm(false);
+    updateStopSubmitButtonUI();
+  });
+
+  // 1-Click Route Optimizer Toggle (Nearest -> Farthest <-> Restore Original)
+  document.getElementById('planner-optimize-route-btn')?.addEventListener('click', handleToggleOptimizeRoute);
 
   // Live Google Maps link analyzer on Stop input
   const stopMapInput = document.getElementById('stop-map-url');
   stopMapInput?.addEventListener('input', () => analyzeStopLinkUI(false));
   stopMapInput?.addEventListener('blur', () => analyzeStopLinkUI(true));
+  stopMapInput?.addEventListener('paste', () => setTimeout(() => analyzeStopLinkUI(true), 80));
 
-  // Pin picker for new stop
+  // Direct "Open Google Maps Search" button next to Stop Name/Map
+  document.getElementById('stop-open-gmaps-btn')?.addEventListener('click', () => {
+    const name = document.getElementById('stop-name')?.value.trim() || '';
+    const loc = stopLocationApi ? stopLocationApi.getValues() : { country: '', province: '' };
+    const query = [name, loc.province, loc.country].filter(Boolean).join(' ');
+    const url = query
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
+      : 'https://www.google.com/maps';
+    window.open(url, '_blank', 'noopener');
+  });
+
+  // Pin picker for stop (Google Maps style + search + link paste)
   document.getElementById('stop-pick-map-btn')?.addEventListener('click', () => {
     const latEl = document.getElementById('stop-lat');
     const lngEl = document.getElementById('stop-lng');
+    const nameEl = document.getElementById('stop-name');
+    const loc = stopLocationApi ? stopLocationApi.getValues() : { country: '', province: '' };
+    const initialQuery = [nameEl?.value.trim(), loc.province].filter(Boolean).join(' ');
     openMapPicker({
       lat: latEl.value ? parseFloat(latEl.value) : null,
       lng: lngEl.value ? parseFloat(lngEl.value) : null,
-      title: 'ปักหมุดพิกัดสถานที่ท่องเที่ยว',
-      onConfirm: ({ lat, lng }) => {
+      initialQuery,
+      title: 'ค้นหาและปักหมุดสถานที่ (Google Maps)',
+      onConfirm: ({ lat, lng, mapUrl, placeName }) => {
         latEl.value = lat;
         lngEl.value = lng;
+        if (mapUrl) stopMapInput.value = mapUrl;
+        if (placeName && !nameEl.value.trim()) nameEl.value = placeName;
         const badge = document.getElementById('stop-coord-status');
         if (badge) {
-          badge.innerHTML = `<span class="text-emerald-600 font-medium">✓ ปักหมุดแล้ว (${lat.toFixed(4)}, ${lng.toFixed(4)})</span>`;
-        }
-        if (!stopMapInput.value.trim()) {
-          stopMapInput.value = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+          badge.innerHTML = `<span class="text-emerald-600 font-medium">✓ ปักหมุดแล้ว (${lat.toFixed(4)}, ${lng.toFixed(4)}) — พร้อมคำนวณระยะทาง &amp; จัดเรียงอัตโนมัติ</span>`;
         }
       }
     });
@@ -133,19 +175,15 @@ async function analyzeStopLinkUI(allowRemoteResolve) {
   if (!url) {
     latEl.value = '';
     lngEl.value = '';
-    badge.innerHTML = `<span class="text-slate-400">วางลิ้งก์ Google Map เพื่อวิเคราะห์พิกัดอัตโนมัติ</span>`;
+    badge.innerHTML = `<span class="text-slate-400">วางลิ้งก์แชร์จาก Google Maps หรือกด "ค้นหา / ปักหมุด" เพื่อคำนวณระยะทางอัตโนมัติ</span>`;
     return;
   }
 
   let parsed = parseGoogleMapsLink(url);
 
-  // If short link (maps.app.goo.gl) and Google Apps Script is connected, resolve full URL
   if (parsed.isShortLink && parsed.lat === null && allowRemoteResolve) {
-    badge.innerHTML = `<span class="text-sky-600">กำลังวิเคราะห์ลิ้งก์สั้น Google Map...</span>`;
-    const expanded = await resolveShortMapLinkViaScript(url);
-    if (expanded) {
-      parsed = parseGoogleMapsLink(expanded);
-    }
+    badge.innerHTML = `<span class="text-sky-600">กำลังดึงพิกัดจากลิ้งก์แชร์ Google Maps...</span>`;
+    parsed = await parseOrExpandGoogleMapsLink(url);
   }
 
   if (parsed.lat !== null && parsed.lng !== null) {
@@ -156,9 +194,9 @@ async function analyzeStopLinkUI(allowRemoteResolve) {
       nameEl.value = parsed.placeHint;
     }
   } else if (parsed.isShortLink) {
-    badge.innerHTML = `<span class="text-amber-600">ลิ้งก์สั้น (maps.app.goo.gl) — กดปุ่ม "ปักหมุดแผนที่" เพื่อคำนวณระยะทางแม่นยำขึ้น (ปุ่มนำทางยังคงใช้งานได้ปกติ)</span>`;
+    badge.innerHTML = `<span class="text-amber-600">ลิ้งก์แชร์สั้น — กดปุ่ม "ค้นหา / ปักหมุด" เพื่อระบุพิกัดให้คำนวณระยะทางได้แม่นยำ (ปุ่มนำทางยังคงใช้ได้ปกติ)</span>`;
   } else {
-    badge.innerHTML = `<span class="text-slate-500">เก็บลิ้งก์ไว้แล้ว • กดปุ่ม "ปักหมุดแผนที่" หากต้องการให้คำนวณระยะทาง</span>`;
+    badge.innerHTML = `<span class="text-slate-500">เก็บลิ้งก์ไว้แล้ว • กดปุ่ม "ค้นหา / ปักหมุด" หากต้องการให้คำนวณระยะทาง</span>`;
   }
 }
 
@@ -180,10 +218,14 @@ export function renderPlanner() {
 }
 
 export function openTripEditor(tripId = null, prefill = null) {
+  editingStopId = null;
   if (tripId) {
     const found = state.trips.find((t) => t.id === tripId);
     if (found) {
       draftTrip = JSON.parse(JSON.stringify(found));
+      if (!Array.isArray(draftTrip.hotels)) draftTrip.hotels = [];
+      if (!Array.isArray(draftTrip.stops)) draftTrip.stops = [];
+      if (!Array.isArray(draftTrip.checklist)) draftTrip.checklist = [];
     }
   } else {
     const start = todayISO();
@@ -195,6 +237,8 @@ export function openTripEditor(tripId = null, prefill = null) {
       status: 'planning',
       budget: '',
       notes: '',
+      isRouteOptimized: false,
+      originalStopsBackup: null,
       hotels: [],
       stops: prefill?.place
         ? [
@@ -377,15 +421,123 @@ function populateEditorFields() {
   document.getElementById('trip-budget').value = draftTrip.budget || '';
   document.getElementById('trip-notes').value = draftTrip.notes || '';
 
-  // Default new stop date to trip start date
   const stopDateEl = document.getElementById('stop-date');
-  if (stopDateEl && !stopDateEl.value) {
+  if (stopDateEl) {
     stopDateEl.value = draftTrip.startDate || todayISO();
   }
 
+  // Default stop country/province to the last stop's location (or ไทย if empty)
+  const lastStop = (draftTrip.stops || []).slice(-1)[0];
+  if (stopLocationApi) {
+    stopLocationApi.setValues(lastStop?.country || 'ไทย', lastStop?.province || '');
+  }
+
+  updateStopSubmitButtonUI();
   renderDraftHotels();
   renderDraftStops();
   renderDraftChecklist();
+  updateOptimizeButtonUI();
+  updateSaveButtonsSummary();
+}
+
+function syncHotelsFromDOM() {
+  const container = document.getElementById('planner-hotels-list');
+  if (!container || !draftTrip) return;
+  container.querySelectorAll('[data-hotel-idx]').forEach((row) => {
+    const idx = Number(row.getAttribute('data-hotel-idx'));
+    if (!draftTrip.hotels[idx]) return;
+    row.querySelectorAll('[data-h-field]').forEach((inp) => {
+      const field = inp.getAttribute('data-h-field');
+      draftTrip.hotels[idx][field] = inp.value.trim();
+    });
+    const mapUrl = draftTrip.hotels[idx].mapUrl;
+    if (mapUrl && (draftTrip.hotels[idx].lat == null || draftTrip.hotels[idx].lng == null)) {
+      const parsed = parseGoogleMapsLink(mapUrl);
+      if (parsed.lat !== null) {
+        draftTrip.hotels[idx].lat = parsed.lat;
+        draftTrip.hotels[idx].lng = parsed.lng;
+      }
+      if (!draftTrip.hotels[idx].name && parsed.placeHint) {
+        draftTrip.hotels[idx].name = parsed.placeHint;
+      }
+    }
+  });
+}
+
+function updateSaveButtonsSummary() {
+  if (!draftTrip) return;
+  const hCount = (draftTrip.hotels || []).filter((h) => (h.name || '').trim() || (h.mapUrl || '').trim()).length;
+  const sCount = (draftTrip.stops || []).length;
+  const summary = ` (${hCount} โรงแรม • ${sCount} สถานที่)`;
+  const labelTop = document.getElementById('planner-save-summary-top');
+  const labelBot = document.getElementById('planner-save-summary-bottom');
+  if (labelTop) labelTop.textContent = summary;
+  if (labelBot) labelBot.textContent = summary;
+}
+
+function updateOptimizeButtonUI() {
+  const btn = document.getElementById('planner-optimize-route-btn');
+  if (!btn || !draftTrip) return;
+  const isOpt = Boolean(draftTrip.isRouteOptimized && Array.isArray(draftTrip.originalStopsBackup));
+  if (isOpt) {
+    btn.className =
+      'px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-md hover:brightness-105 transition';
+    btn.innerHTML = `<i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> กลับไปเรียงตามต้นฉบับเดิม`;
+  } else {
+    btn.className =
+      'px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 bg-gradient-to-r from-indigo-500 to-sky-500 text-white shadow-md hover:brightness-105 transition';
+    btn.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5"></i> จัดเรียงเส้นทางอัตโนมัติ (ใกล้→ไกล)`;
+  }
+  refreshIcons();
+}
+
+function handleToggleOptimizeRoute() {
+  if (!draftTrip) return;
+  syncHotelsFromDOM();
+
+  // If currently optimized -> restore original order!
+  if (draftTrip.isRouteOptimized && Array.isArray(draftTrip.originalStopsBackup)) {
+    draftTrip.stops = JSON.parse(JSON.stringify(draftTrip.originalStopsBackup));
+    draftTrip.isRouteOptimized = false;
+    updateOptimizeButtonUI();
+    renderDraftStops();
+    showToast('กลับไปเรียงตามลำดับต้นฉบับเดิมแล้ว!', 'info');
+    return;
+  }
+
+  if ((draftTrip.stops || []).length < 2) {
+    alertError('ต้องมีอย่างน้อย 2 สถานที่ในวันเดียวกัน', 'เพิ่มสถานที่พร้อมปักหมุดพิกัดก่อนใช้งานระบบจัดเรียงอัตโนมัติครับ');
+    return;
+  }
+
+  // Save original order snapshot before optimizing
+  draftTrip.originalStopsBackup = JSON.parse(JSON.stringify(draftTrip.stops));
+
+  const result = optimizeStopsByDistance(draftTrip.stops, draftTrip.hotels);
+  if (result.optimizedDaysCount === 0) {
+    draftTrip.originalStopsBackup = null;
+    alertError(
+      'ยังไม่มีพิกัดเพียงพอสำหรับคำนวณระยะทาง',
+      'กรุณาวางลิ้งก์ Google Maps หรือกดปักหมุดสถานที่อย่างน้อย 2 แห่งในวันเดียวกันครับ'
+    );
+    return;
+  }
+
+  draftTrip.stops = result.stops;
+  draftTrip.isRouteOptimized = true;
+  updateOptimizeButtonUI();
+  renderDraftStops();
+
+  const savedMsg =
+    result.savedKm >= 0.2
+      ? `ลดระยะทางรวมลงได้ประมาณ ${formatDistance(result.savedKm)}!`
+      : 'จัดลำดับจากจุดที่ใกล้ที่พักที่สุดไปไกลที่สุดเรียบร้อยแล้ว!';
+  const missingNote =
+    result.missingCoordsCount > 0
+      ? ` (มี ${result.missingCoordsCount} แห่งที่ยังไม่มีพิกัดจึงคงไว้ท้ายวัน)`
+      : '';
+
+  showToast(`✨ ${savedMsg}${missingNote} กดปุ่มเดิมอีกครั้งเพื่อกลับไปแบบต้นฉบับ`);
 }
 
 function renderDraftHotels() {
@@ -395,7 +547,7 @@ function renderDraftHotels() {
   if (draftTrip.hotels.length === 0) {
     container.innerHTML = `
       <div class="text-center py-4 rounded-2xl bg-white/45 border border-dashed border-slate-300 text-xs text-slate-400">
-        ยังไม่ได้เพิ่มโรงแรม กดปุ่ม "+ เพิ่มโรงแรม" เพื่อเก็บข้อมูลที่พักพร้อมนำทาง Google Map
+        ยังไม่ได้เพิ่มโรงแรม กดปุ่ม "+ เพิ่มโรงแรม" เพื่อเก็บข้อมูลที่พักพร้อมนำทาง Google Map (ใช้เป็นจุดเริ่มจัดเรียงเส้นทางอัตโนมัติด้วย!)
       </div>
     `;
     return;
@@ -408,7 +560,7 @@ function renderDraftHotels() {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
             <label class="text-[11px] font-medium text-slate-500">ชื่อโรงแรม / ที่พัก</label>
-            <input type="text" data-h-field="name" value="${escapeHtml(h.name)}" placeholder="เช่น Cross Hotel Osaka" class="glass-input w-full mt-0.5 px-3 py-2 rounded-xl text-sm">
+            <input type="text" data-h-field="name" value="${escapeHtml(h.name)}" placeholder="เช่น รีสอร์ทจันทบุรี, Cross Hotel Osaka" class="glass-input w-full mt-0.5 px-3 py-2 rounded-xl text-sm">
           </div>
           <div class="grid grid-cols-2 gap-2">
             <div>
@@ -422,10 +574,10 @@ function renderDraftHotels() {
           </div>
         </div>
         <div class="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
-          <input type="text" data-h-field="mapUrl" value="${escapeHtml(h.mapUrl || '')}" placeholder="วางลิ้งก์ Google Map ของโรงแรม" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs">
+          <input type="text" data-h-field="mapUrl" value="${escapeHtml(h.mapUrl || '')}" placeholder="วางลิ้งก์แชร์ Google Maps ของโรงแรม" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs">
           <div class="flex items-center gap-1.5">
             <button type="button" data-h-pin="${idx}" class="btn-glass px-2.5 py-2 rounded-xl text-xs inline-flex items-center gap-1">
-              <i data-lucide="map-pin" class="w-3.5 h-3.5 text-sky-600"></i> ปักหมุด
+              <i data-lucide="map-pin" class="w-3.5 h-3.5 text-sky-600"></i> ค้นหา / ปักหมุด
             </button>
             <a href="${escapeHtml(buildGoogleMapsDirectionUrl(null, h))}" target="_blank" rel="noopener" class="btn-emerald px-2.5 py-2 rounded-xl text-xs inline-flex items-center gap-1">
               <i data-lucide="navigation" class="w-3.5 h-3.5"></i> นำทาง
@@ -435,7 +587,9 @@ function renderDraftHotels() {
             </button>
           </div>
         </div>
-        ${h.lat != null && h.lng != null ? `<div class="text-[11px] text-emerald-600">✓ พิกัดโรงแรม: ${Number(h.lat).toFixed(4)}, ${Number(h.lng).toFixed(4)}</div>` : ''}
+        <div data-h-coord="${idx}" class="text-[11px] ${h.lat != null && h.lng != null ? 'text-emerald-600' : 'text-slate-400'}">
+          ${h.lat != null && h.lng != null ? `✓ พิกัดโรงแรม: ${Number(h.lat).toFixed(4)}, ${Number(h.lng).toFixed(4)} (ใช้เป็นจุดเริ่มเส้นทางอัตโนมัติ)` : 'วางลิ้งก์ Google Maps หรือกด "ค้นหา / ปักหมุด" เพื่อระบุพิกัดโรงแรม'}
+        </div>
       </div>
     `
     )
@@ -444,32 +598,44 @@ function renderDraftHotels() {
   container.querySelectorAll('[data-hotel-idx]').forEach((row) => {
     const idx = Number(row.getAttribute('data-hotel-idx'));
     row.querySelectorAll('[data-h-field]').forEach((inp) => {
-      inp.addEventListener('input', () => {
+      const syncField = async (expandRemote = false) => {
         const field = inp.getAttribute('data-h-field');
         draftTrip.hotels[idx][field] = inp.value;
-        if (field === 'mapUrl') {
-          const parsed = parseGoogleMapsLink(inp.value);
-          if (parsed.lat !== null) {
+        if (field === 'mapUrl' && inp.value.trim()) {
+          const parsed = expandRemote
+            ? await parseOrExpandGoogleMapsLink(inp.value)
+            : parseGoogleMapsLink(inp.value);
+          if (parsed.lat !== null && parsed.lng !== null) {
             draftTrip.hotels[idx].lat = parsed.lat;
             draftTrip.hotels[idx].lng = parsed.lng;
+            const coordEl = row.querySelector(`[data-h-coord="${idx}"]`);
+            if (coordEl) {
+              coordEl.className = 'text-[11px] text-emerald-600';
+              coordEl.textContent = `✓ พิกัดโรงแรม: ${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)} (ใช้เป็นจุดเริ่มเส้นทางอัตโนมัติ)`;
+            }
           }
         }
-      });
+        updateSaveButtonsSummary();
+      };
+      inp.addEventListener('input', () => syncField(false));
+      inp.addEventListener('blur', () => syncField(true));
     });
 
     row.querySelector(`[data-h-pin="${idx}"]`)?.addEventListener('click', () => {
+      syncHotelsFromDOM();
       const h = draftTrip.hotels[idx];
       openMapPicker({
         lat: h.lat,
         lng: h.lng,
-        title: `ปักหมุดโรงแรม: ${h.name || 'ที่พัก'}`,
-        onConfirm: ({ lat, lng }) => {
+        initialQuery: h.name || '',
+        title: `ค้นหาและปักหมุดโรงแรม: ${h.name || 'ที่พัก'}`,
+        onConfirm: ({ lat, lng, mapUrl, placeName }) => {
           h.lat = lat;
           h.lng = lng;
-          if (!h.mapUrl) {
-            h.mapUrl = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
-          }
+          if (mapUrl) h.mapUrl = mapUrl;
+          if (!h.name && placeName) h.name = placeName;
           renderDraftHotels();
+          updateSaveButtonsSummary();
         }
       });
     });
@@ -477,34 +643,26 @@ function renderDraftHotels() {
     row.querySelector(`[data-h-del="${idx}"]`)?.addEventListener('click', async () => {
       const ok = await confirmDelete('ลบข้อมูลโรงแรมนี้?');
       if (!ok) return;
+      syncHotelsFromDOM();
       draftTrip.hotels.splice(idx, 1);
       renderDraftHotels();
+      updateSaveButtonsSummary();
     });
   });
 
   refreshIcons();
 }
 
-function handleAddStop(e) {
-  e.preventDefault();
-  if (!draftTrip) return;
-
+function readStopFromForm() {
   const date = document.getElementById('stop-date').value || document.getElementById('trip-start-date').value || todayISO();
   const time = document.getElementById('stop-time').value || '09:00';
-  const country = document.getElementById('stop-country').value.trim();
-  const province = document.getElementById('stop-province').value.trim();
+  const loc = stopLocationApi ? stopLocationApi.getValues() : { country: '', province: '' };
   const name = document.getElementById('stop-name').value.trim();
   const category = document.getElementById('stop-category').value || 'attraction';
   const mapUrl = document.getElementById('stop-map-url').value.trim();
   const notes = document.getElementById('stop-notes').value.trim();
   const latStr = document.getElementById('stop-lat').value;
   const lngStr = document.getElementById('stop-lng').value;
-
-  if (!name) {
-    showToast('กรุณากรอกชื่อสถานที่ที่จะไป', 'warning');
-    document.getElementById('stop-name').focus();
-    return;
-  }
 
   let lat = latStr !== '' ? parseFloat(latStr) : null;
   let lng = lngStr !== '' ? parseFloat(lngStr) : null;
@@ -514,33 +672,92 @@ function handleAddStop(e) {
     lng = parsed.lng;
   }
 
-  draftTrip.stops.push({
-    id: uid('st'),
+  return {
     date,
     time,
-    country,
-    province,
+    country: loc.country,
+    province: loc.province,
     name,
     category,
     mapUrl,
     lat,
     lng,
     notes
-  });
+  };
+}
 
-  draftTrip.stops = sortStops(draftTrip.stops);
-
-  // Reset only place-specific fields (keep date, country, province for fast sequential entry!)
+function resetStopForm(keepLocation = true) {
   document.getElementById('stop-name').value = '';
   document.getElementById('stop-map-url').value = '';
   document.getElementById('stop-notes').value = '';
   document.getElementById('stop-lat').value = '';
   document.getElementById('stop-lng').value = '';
   document.getElementById('stop-coord-status').innerHTML =
-    `<span class="text-slate-400">วางลิ้งก์ Google Map เพื่อวิเคราะห์พิกัดอัตโนมัติ</span>`;
+    `<span class="text-slate-400">วางลิ้งก์แชร์จาก Google Maps หรือกด "ค้นหา / ปักหมุด" เพื่อคำนวณระยะทางอัตโนมัติ</span>`;
+  if (!keepLocation && stopLocationApi) {
+    stopLocationApi.setValues('ไทย', '');
+  }
+}
 
+function updateStopSubmitButtonUI() {
+  const submitBtn = document.getElementById('stop-submit-btn');
+  const cancelBtn = document.getElementById('stop-cancel-edit-btn');
+  if (!submitBtn) return;
+  if (editingStopId) {
+    submitBtn.innerHTML = `<i data-lucide="check" class="w-4 h-4"></i> อัปเดตสถานที่นี้`;
+    cancelBtn?.classList.remove('hidden');
+  } else {
+    submitBtn.innerHTML = `<i data-lucide="plus" class="w-4 h-4"></i> เพิ่มลงแผนเที่ยว`;
+    cancelBtn?.classList.add('hidden');
+  }
+  refreshIcons();
+}
+
+async function handleAddOrUpdateStop(e) {
+  e.preventDefault();
+  if (!draftTrip) return;
+
+  const formStop = readStopFromForm();
+  if (!formStop.name) {
+    showToast('กรุณากรอกชื่อสถานที่ที่จะไป', 'warning');
+    document.getElementById('stop-name').focus();
+    return;
+  }
+
+  // If short map link without coords yet, try expanding once right before adding
+  if (formStop.lat === null && formStop.mapUrl && /(maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(formStop.mapUrl)) {
+    const expanded = await parseOrExpandGoogleMapsLink(formStop.mapUrl);
+    if (expanded.lat !== null) {
+      formStop.lat = expanded.lat;
+      formStop.lng = expanded.lng;
+    }
+  }
+
+  if (editingStopId) {
+    const idx = draftTrip.stops.findIndex((s) => s.id === editingStopId);
+    if (idx >= 0) {
+      draftTrip.stops[idx] = { ...draftTrip.stops[idx], ...formStop };
+    }
+    editingStopId = null;
+    showToast('อัปเดตข้อมูลสถานที่แล้ว!');
+  } else {
+    draftTrip.stops.push({
+      id: uid('st'),
+      ...formStop
+    });
+    showToast('เพิ่มสถานที่ลงในแพลนแล้ว!');
+  }
+
+  // Manual edits reset optimization toggle state cleanly
+  draftTrip.isRouteOptimized = false;
+  draftTrip.originalStopsBackup = null;
+  draftTrip.stops = sortStops(draftTrip.stops);
+
+  resetStopForm(true);
+  updateStopSubmitButtonUI();
+  updateOptimizeButtonUI();
   renderDraftStops();
-  showToast('เพิ่มสถานที่ลงในแพลนแล้ว!');
+  updateSaveButtonsSummary();
 }
 
 async function renderDraftStops() {
@@ -553,13 +770,12 @@ async function renderDraftStops() {
   if (stops.length === 0) {
     container.innerHTML = `
       <div class="text-center py-6 rounded-2xl bg-white/45 border border-dashed border-slate-300 text-xs text-slate-400">
-        ยังไม่มีสถานที่ในแผน ใช้ฟอร์มด้านบนเพื่อเพิ่มรายการแบบแยกตามวันและเวลาได้เลย
+        ยังไม่มีสถานที่ในแผน กรอกข้อมูลด้านบนแล้วกด "+ เพิ่มลงแผนเที่ยว" (หรือกด "บันทึกแพลนทริป" ได้เลย)
       </div>
     `;
     return;
   }
 
-  // Group by date
   const grouped = new Map();
   stops.forEach((s) => {
     const k = s.date || 'ยังไม่ระบุวัน';
@@ -575,8 +791,9 @@ async function renderDraftStops() {
     dayIdx++;
     html += `
       <div class="mb-4">
-        <div class="text-xs font-semibold text-sky-700 mb-2 flex items-center gap-1.5">
+        <div class="text-xs font-semibold text-sky-700 mb-2 flex items-center gap-2">
           <span class="px-2.5 py-1 rounded-full bg-sky-100/90">วันที่ ${dayIdx} • ${dateKey === 'ยังไม่ระบุวัน' ? dateKey : formatThaiDate(dateKey)}</span>
+          ${draftTrip.isRouteOptimized ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px]">✨ เรียงระยะทางใกล้→ไกลแล้ว</span>` : ''}
         </div>
         <div class="space-y-2.5">
     `;
@@ -588,7 +805,7 @@ async function renderDraftStops() {
       if (prevPt) segJobs.push({ segId, from: prevPt, to: stop });
 
       html += `
-        <div class="p-3.5 rounded-2xl bg-white/80 border border-white shadow-sm">
+        <div class="p-3.5 rounded-2xl bg-white/80 border ${editingStopId === stop.id ? 'border-sky-400 ring-2 ring-sky-200' : 'border-white'} shadow-sm">
           ${
             prevPt
               ? `<div id="${segId}" class="text-[11px] text-sky-700 bg-sky-50/80 px-2.5 py-1 rounded-lg mb-2 inline-flex flex-wrap items-center gap-1">
@@ -609,8 +826,8 @@ async function renderDraftStops() {
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-medium ${cat.color}">${cat.label}</span>
                 </div>
                 <div class="text-xs text-slate-500 mt-0.5">
-                  ${escapeHtml([stop.country, stop.province].filter(Boolean).join(' > ') || 'ยังไม่ระบุประเทศ/จังหวัด')}
-                  ${stop.lat != null ? `<span class="text-emerald-600 ml-1">• มีพิกัด</span>` : ''}
+                  ${escapeHtml([stop.country, stop.province].filter(Boolean).join(' › ') || 'ยังไม่ระบุประเทศ/จังหวัด')}
+                  ${stop.lat != null ? `<span class="text-emerald-600 ml-1">• มีพิกัด</span>` : `<span class="text-amber-500 ml-1">• ยังไม่มีพิกัด</span>`}
                 </div>
                 ${stop.notes ? `<div class="text-xs text-slate-400 mt-0.5">${escapeHtml(stop.notes)}</div>` : ''}
               </div>
@@ -619,6 +836,9 @@ async function renderDraftStops() {
               <a href="${escapeHtml(buildGoogleMapsDirectionUrl(prevPt, stop))}" target="_blank" rel="noopener" title="เปิดนำทาง Google Map" class="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100">
                 <i data-lucide="navigation" class="w-3.5 h-3.5"></i>
               </a>
+              <button type="button" data-stop-edit="${stop.id}" title="แก้ไขสถานที่นี้" class="p-1.5 rounded-lg bg-sky-50 text-sky-600 hover:bg-sky-100">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </button>
               <button type="button" data-stop-del="${stop.id}" title="ลบสถานที่" class="p-1.5 rounded-lg bg-rose-50 text-rose-500 hover:bg-rose-100">
                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
               </button>
@@ -633,20 +853,53 @@ async function renderDraftStops() {
 
   container.innerHTML = html;
 
+  container.querySelectorAll('[data-stop-edit]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-stop-edit');
+      const stop = draftTrip.stops.find((s) => s.id === id);
+      if (!stop) return;
+      editingStopId = stop.id;
+      document.getElementById('stop-date').value = stop.date || draftTrip.startDate || todayISO();
+      document.getElementById('stop-time').value = stop.time || '09:00';
+      if (stopLocationApi) stopLocationApi.setValues(stop.country || 'ไทย', stop.province || '');
+      document.getElementById('stop-name').value = stop.name || '';
+      document.getElementById('stop-category').value = stop.category || 'attraction';
+      document.getElementById('stop-map-url').value = stop.mapUrl || '';
+      document.getElementById('stop-lat').value = stop.lat ?? '';
+      document.getElementById('stop-lng').value = stop.lng ?? '';
+      document.getElementById('stop-notes').value = stop.notes || '';
+      document.getElementById('stop-coord-status').innerHTML =
+        stop.lat != null
+          ? `<span class="text-emerald-600 font-medium">✓ มีพิกัดแล้ว (${Number(stop.lat).toFixed(4)}, ${Number(stop.lng).toFixed(4)})</span>`
+          : `<span class="text-slate-400">วางลิ้งก์แชร์จาก Google Maps หรือกด "ค้นหา / ปักหมุด"</span>`;
+      updateStopSubmitButtonUI();
+      renderDraftStops();
+      document.getElementById('planner-add-stop-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  });
+
   container.querySelectorAll('[data-stop-del]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.getAttribute('data-stop-del');
       const ok = await confirmDelete('ลบสถานที่นี้ออกจากแพลน?');
       if (!ok) return;
       draftTrip.stops = draftTrip.stops.filter((s) => s.id !== id);
+      if (editingStopId === id) {
+        editingStopId = null;
+        resetStopForm(true);
+        updateStopSubmitButtonUI();
+      }
+      draftTrip.isRouteOptimized = false;
+      draftTrip.originalStopsBackup = null;
+      updateOptimizeButtonUI();
       renderDraftStops();
+      updateSaveButtonsSummary();
       showToast('ลบสถานที่ออกจากแพลนแล้ว');
     });
   });
 
   refreshIcons();
 
-  // Fill async route estimations
   for (const job of segJobs) {
     const el = document.getElementById(job.segId)?.querySelector('.seg-est');
     if (!el) continue;
@@ -716,6 +969,37 @@ function renderDraftChecklist() {
 
 async function handleSaveTrip() {
   if (!draftTrip) return;
+
+  // 1. Sync latest Hotel inputs directly from DOM so nothing typed/pasted is ever missed!
+  syncHotelsFromDOM();
+
+  // 2. Auto-capture any pending stop typed in the Add Stop form even if the user didn't click "+ เพิ่มลงแผนเที่ยว" first!
+  const pendingStop = readStopFromForm();
+  if (pendingStop.name) {
+    if (pendingStop.lat === null && pendingStop.mapUrl && /(maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(pendingStop.mapUrl)) {
+      const expanded = await parseOrExpandGoogleMapsLink(pendingStop.mapUrl);
+      if (expanded.lat !== null) {
+        pendingStop.lat = expanded.lat;
+        pendingStop.lng = expanded.lng;
+      }
+    }
+    if (editingStopId) {
+      const idx = draftTrip.stops.findIndex((s) => s.id === editingStopId);
+      if (idx >= 0) draftTrip.stops[idx] = { ...draftTrip.stops[idx], ...pendingStop };
+      editingStopId = null;
+    } else {
+      draftTrip.stops.push({ id: uid('st'), ...pendingStop });
+    }
+    resetStopForm(true);
+  }
+
+  // 3. Auto-capture any pending checklist item typed without pressing Enter
+  const pendingCk = document.getElementById('planner-checklist-input')?.value.trim();
+  if (pendingCk) {
+    draftTrip.checklist.push({ id: uid('ck'), text: pendingCk, done: false });
+    document.getElementById('planner-checklist-input').value = '';
+  }
+
   const title = document.getElementById('trip-title').value.trim();
   const startDate = document.getElementById('trip-start-date').value;
   const endDate = document.getElementById('trip-end-date').value || startDate;
@@ -729,17 +1013,31 @@ async function handleSaveTrip() {
     return;
   }
 
+  // Keep any hotel that has a name OR a Google Maps URL
+  const cleanedHotels = (draftTrip.hotels || [])
+    .filter((h) => (h.name && h.name.trim()) || (h.mapUrl && h.mapUrl.trim()))
+    .map((h) => ({
+      ...h,
+      name: (h.name || '').trim() || 'โรงแรมที่เข้าพัก'
+    }));
+
   draftTrip.title = title;
   draftTrip.startDate = startDate;
   draftTrip.endDate = endDate;
   draftTrip.status = status;
   draftTrip.budget = budget;
   draftTrip.notes = notes;
-  draftTrip.hotels = (draftTrip.hotels || []).filter((h) => h.name && h.name.trim());
+  draftTrip.hotels = cleanedHotels;
+  draftTrip.stops = sortStops(draftTrip.stops || []);
 
-  await saveTrip(draftTrip);
+  const saved = await saveTrip(draftTrip);
   draftTrip = null;
+  editingStopId = null;
   renderPlanner();
   plannerCallbacks.onDataChanged();
-  alertSuccess('บันทึกแพลนเที่ยวเรียบร้อยแล้ว!', 'ระบบอัปเดตทริปและเส้นทางนำทางบนหน้าหลักให้แล้วครับ');
+
+  alertSuccess(
+    'บันทึกแพลนเที่ยวเรียบร้อยแล้ว!',
+    `บันทึก "${saved.title}" (${saved.hotels.length} โรงแรม • ${saved.stops.length} สถานที่) และอัปเดตหน้าหลักให้แล้วครับ`
+  );
 }

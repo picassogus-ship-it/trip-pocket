@@ -15,7 +15,44 @@ export function escapeHtml(str) {
 }
 
 export function normalizePhone(phone) {
-  return String(phone || '').replace(/[^\d]/g, '').trim();
+  let digits = String(phone || '').replace(/[^\d]/g, '').trim();
+  // Support Thai country code formats: +6608..., +668..., 6608..., 668..., 669..., 666...
+  if (digits.startsWith('660') && digits.length === 12) {
+    digits = '0' + digits.slice(3);
+  } else if (digits.startsWith('66') && digits.length === 11) {
+    digits = '0' + digits.slice(2);
+  } else if (digits.length === 9 && /^[689]/.test(digits)) {
+    // Handle case where user typed 9 digits starting with 6, 8, or 9 without leading 0
+    digits = '0' + digits;
+  }
+  return digits;
+}
+
+export function getPhoneVariants(phone) {
+  const canonical = normalizePhone(phone);
+  const rawDigits = String(phone || '').replace(/[^\d]/g, '').trim();
+  const variants = new Set();
+  if (canonical) variants.add(canonical);
+  if (rawDigits) variants.add(rawDigits);
+  // Also include 66xxxxxxxxx variant for backwards compatibility
+  if (canonical.startsWith('0') && canonical.length === 10) {
+    variants.add('66' + canonical.slice(1));
+  }
+  return Array.from(variants);
+}
+
+export function legacyFallbackHash(password) {
+  const text = `trip-pocket-v1::${password}`;
+  let h1 = 0xdeadbeef ^ text.length;
+  let h2 = 0x41c6ce57 ^ text.length;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 'fb_' + (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
 }
 
 export async function hashPassword(password) {
@@ -27,17 +64,7 @@ export async function hashPassword(password) {
     const hashArray = Array.from(new Uint8Array(hashBuffer));
     return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
   }
-  // Fallback deterministic hash for non-secure HTTP origins
-  let h1 = 0xdeadbeef ^ text.length;
-  let h2 = 0x41c6ce57 ^ text.length;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return 'fb_' + (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
+  return legacyFallbackHash(password);
 }
 
 const THAI_MONTHS_SHORT = [

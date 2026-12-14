@@ -3,7 +3,9 @@
 import {
   uid,
   normalizePhone,
+  getPhoneVariants,
   hashPassword,
+  legacyFallbackHash,
   generateAvatarPlaceholder
 } from './utils.js';
 import {
@@ -77,7 +79,6 @@ function persistCurrentLocal() {
 // Rich Demo Seed Data (for instant exploration)
 // ==========================================
 function buildDemoSeedData() {
-  // Compute upcoming dates relative to today so countdown & upcoming popup always shine
   const now = new Date();
   const addDaysISO = (days) => {
     const d = new Date(now);
@@ -186,7 +187,6 @@ function buildDemoSeedData() {
     }
   ];
 
-  // SVG Travel Postcard illustrations so Favorite Memories preview looks gorgeous offline too!
   const makePostcard = (title, subtitle, c1, c2, emoji) => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600" viewBox="0 0 900 600">
       <defs>
@@ -310,28 +310,28 @@ function buildDemoSeedData() {
 }
 
 // ==========================================
-// Authentication (Name, Phone, Password)
+// Authentication (Name, Phone +66/09/08/06, Password & Reset)
 // ==========================================
 export async function registerUser({ name, phone, password }) {
   const cleanName = String(name || '').trim();
   const cleanPhone = normalizePhone(phone);
+  const variants = getPhoneVariants(phone);
   if (!cleanName) throw new Error('กรุณากรอกชื่อของคุณ');
-  if (cleanPhone.length < 9) throw new Error('กรุณากรอกเบอร์โทรศัพท์ให้ถูกต้อง (อย่างน้อย 9 หลัก)');
+  if (cleanPhone.length < 9) throw new Error('กรุณากรอกเบอร์โทรศัพท์ให้ถูกต้อง (รองรับ +66, 09, 08, 06)');
   if (!password || password.length < 4) throw new Error('กรุณาตั้งรหัสผ่านอย่างน้อย 4 ตัวอักษร');
 
   const passwordHash = await hashPassword(password);
 
-  // Check duplicate in Supabase first if connected
   if (isSupabaseConfigured()) {
     const existingCloud = await sbFindUserByPhone(cleanPhone);
     if (existingCloud) {
-      throw new Error('เบอร์โทรศัพท์นี้มีบัญชีอยู่แล้ว กรุณาเข้าสู่ระบบ');
+      throw new Error('เบอร์โทรศัพท์นี้มีบัญชีอยู่แล้ว กรุณาเข้าสู่ระบบ หรือกด "ลืมรหัสผ่าน"');
     }
   }
 
   const localUsers = readLocalUsers();
-  if (localUsers.some((u) => u.phone === cleanPhone)) {
-    throw new Error('เบอร์โทรศัพท์นี้มีบัญชีอยู่แล้ว กรุณาเข้าสู่ระบบ');
+  if (localUsers.some((u) => variants.includes(u.phone) || variants.includes(normalizePhone(u.phone)))) {
+    throw new Error('เบอร์โทรศัพท์นี้มีบัญชีอยู่แล้ว กรุณาเข้าสู่ระบบ หรือกด "ลืมรหัสผ่าน"');
   }
 
   const newUser = {
@@ -365,21 +365,22 @@ export async function registerUser({ name, phone, password }) {
 
 export async function loginUser({ phone, password }) {
   const cleanPhone = normalizePhone(phone);
+  const variants = getPhoneVariants(phone);
   if (!cleanPhone || !password) throw new Error('กรุณากรอกเบอร์โทรศัพท์และรหัสผ่าน');
   const passwordHash = await hashPassword(password);
+  const fallbackHash = legacyFallbackHash(password);
+  const passwordMatches = (storedHash) => storedHash === passwordHash || storedHash === fallbackHash;
 
   let found = null;
 
-  // Try Supabase first if configured
   if (isSupabaseConfigured()) {
     try {
       const cloudUser = await sbFindUserByPhone(cleanPhone);
       if (cloudUser) {
-        if (cloudUser.passwordHash !== passwordHash) {
-          throw new Error('รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง');
+        if (!passwordMatches(cloudUser.passwordHash)) {
+          throw new Error('รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง หรือกด "ลืมรหัสผ่าน"');
         }
         found = cloudUser;
-        // Cache user locally as well
         const localUsers = readLocalUsers().filter((u) => u.id !== found.id);
         localUsers.push(found);
         writeLocalUsers(localUsers);
@@ -392,12 +393,12 @@ export async function loginUser({ phone, password }) {
 
   if (!found) {
     const localUsers = readLocalUsers();
-    const localMatch = localUsers.find((u) => u.phone === cleanPhone);
+    const localMatch = localUsers.find((u) => variants.includes(u.phone) || variants.includes(normalizePhone(u.phone)));
     if (!localMatch) {
       throw new Error('ไม่พบบัญชีผู้ใช้จากเบอร์โทรศัพท์นี้ กรุณาสร้างบัญชีใหม่');
     }
-    if (localMatch.passwordHash !== passwordHash) {
-      throw new Error('รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง');
+    if (!passwordMatches(localMatch.passwordHash)) {
+      throw new Error('รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง หรือกด "ลืมรหัสผ่าน"');
     }
     found = localMatch;
   }
@@ -406,6 +407,57 @@ export async function loginUser({ phone, password }) {
   localStorage.setItem(SESSION_KEY, found.id);
   await loadUserData();
   return found;
+}
+
+export async function resetUserPassword({ phone, name, newPassword }) {
+  const cleanPhone = normalizePhone(phone);
+  const variants = getPhoneVariants(phone);
+  const cleanName = String(name || '').trim().toLowerCase();
+
+  if (cleanPhone.length < 9) throw new Error('กรุณากรอกเบอร์โทรศัพท์ที่ลงทะเบียนไว้ (รองรับ +66, 09, 08, 06)');
+  if (!cleanName) throw new Error('กรุณากรอกชื่อเจ้าของบัญชีเพื่อยืนยันตัวตน');
+  if (!newPassword || newPassword.length < 4) throw new Error('กรุณาตั้งรหัสผ่านใหม่อย่างน้อย 4 ตัวอักษร');
+
+  let targetUser = null;
+
+  if (isSupabaseConfigured()) {
+    try {
+      const cloudUser = await sbFindUserByPhone(cleanPhone);
+      if (cloudUser) targetUser = cloudUser;
+    } catch (err) {
+      console.warn('Supabase reset lookup warning:', err);
+    }
+  }
+
+  const localUsers = readLocalUsers();
+  if (!targetUser) {
+    targetUser = localUsers.find((u) => variants.includes(u.phone) || variants.includes(normalizePhone(u.phone))) || null;
+  }
+
+  if (!targetUser) {
+    throw new Error('ไม่พบบัญชีผู้ใช้จากเบอร์โทรศัพท์นี้ กรุณาตรวจสอบเบอร์หรือกดสร้างบัญชีใหม่');
+  }
+
+  const registeredName = String(targetUser.name || '').trim().toLowerCase();
+  if (registeredName !== cleanName) {
+    throw new Error('ชื่อเจ้าของบัญชีไม่ตรงกับที่ลงทะเบียนไว้ กรุณาตรวจสอบตัวสะกดอีกครั้ง');
+  }
+
+  const newHash = await hashPassword(newPassword);
+  targetUser = {
+    ...targetUser,
+    passwordHash: newHash
+  };
+
+  const nextLocal = localUsers.filter((u) => u.id !== targetUser.id);
+  nextLocal.push(targetUser);
+  writeLocalUsers(nextLocal);
+
+  if (isSupabaseConfigured()) {
+    await sbUpsertUser(targetUser);
+  }
+
+  return targetUser;
 }
 
 export async function loginDemoAccount() {
@@ -585,14 +637,12 @@ export function sortStops(stops) {
 export function getUpcomingTrip() {
   if (!state.trips.length) return null;
   const today = new Date().toISOString().slice(0, 10);
-  // Active (not completed) trips with endDate >= today, sorted by startDate ascending
   const upcoming = state.trips
     .filter((t) => t.status !== 'completed' && (t.endDate || t.startDate || '9999-12-31') >= today)
     .sort((a, b) => (a.startDate || '9999-12-31').localeCompare(b.startDate || '9999-12-31'));
 
   if (upcoming.length > 0) return upcoming[0];
 
-  // Fallback: latest planned trip even if date passed
   const active = state.trips
     .filter((t) => t.status !== 'completed')
     .sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''));

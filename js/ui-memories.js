@@ -24,9 +24,11 @@ import {
 import { saveMediaBlob, deleteMediaBlob, resolveMediaSrc } from './media-db.js';
 import {
   parseGoogleMapsLink,
+  parseOrExpandGoogleMapsLink,
   openMapPicker,
   renderWorldMemoriesMap
 } from './maps.js';
+import { bindLocationDropdowns } from './locations.js';
 import { openMemoryLightbox } from './ui-dashboard.js';
 
 let memCallbacks = {
@@ -39,6 +41,7 @@ let selectedRating = 5;
 let selectedFavorite = false;
 let existingMedia = []; // Already saved media items on edit
 let pendingFiles = []; // New File objects awaiting upload/save
+let memLocationApi = null;
 
 export function initMemories(callbacks) {
   memCallbacks = { ...memCallbacks, ...callbacks };
@@ -86,33 +89,50 @@ export function initMemories(callbacks) {
     updateFavoriteToggleUI();
   });
 
-  // Update automatic Google Drive folder path preview as user types
-  ['mem-date', 'mem-country', 'mem-province'].forEach((id) => {
-    document.getElementById(id)?.addEventListener('input', updateDriveFolderPreview);
+  // Bind dependent Country -> Province dropdowns
+  memLocationApi = bindLocationDropdowns({
+    countrySelectId: 'mem-country-select',
+    countryCustomId: 'mem-country-custom',
+    provinceSelectId: 'mem-province-select',
+    provinceCustomId: 'mem-province-custom',
+    onChange: updateDriveFolderPreview
   });
 
-  // Google Maps link auto-parse inside Memory modal
-  document.getElementById('mem-map-url')?.addEventListener('input', (e) => {
-    const parsed = parseGoogleMapsLink(e.target.value);
+  // Update automatic Google Drive folder path preview as date changes
+  document.getElementById('mem-date')?.addEventListener('input', updateDriveFolderPreview);
+
+  // Google Maps link auto-parse inside Memory modal (supports short links too)
+  const memMapInput = document.getElementById('mem-map-url');
+  const parseMemMap = async (expandRemote = false) => {
+    const val = memMapInput?.value.trim() || '';
+    if (!val) return;
+    const parsed = expandRemote ? await parseOrExpandGoogleMapsLink(val) : parseGoogleMapsLink(val);
     if (parsed.lat != null && parsed.lng != null) {
       document.getElementById('mem-lat').value = parsed.lat;
       document.getElementById('mem-lng').value = parsed.lng;
       document.getElementById('mem-coord-label').textContent =
         `✓ พิกัด: ${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)}`;
     }
-  });
+  };
+  memMapInput?.addEventListener('input', () => parseMemMap(false));
+  memMapInput?.addEventListener('blur', () => parseMemMap(true));
 
   // Map picker button for memory
   document.getElementById('mem-pick-map-btn')?.addEventListener('click', () => {
     const latEl = document.getElementById('mem-lat');
     const lngEl = document.getElementById('mem-lng');
+    const placeEl = document.getElementById('mem-place');
+    const loc = memLocationApi ? memLocationApi.getValues() : { province: '' };
     openMapPicker({
       lat: latEl.value ? parseFloat(latEl.value) : null,
       lng: lngEl.value ? parseFloat(lngEl.value) : null,
-      title: 'ปักหมุดสถานที่ความทรงจำบนแผนที่โลก',
-      onConfirm: ({ lat, lng }) => {
+      initialQuery: [placeEl?.value.trim(), loc.province].filter(Boolean).join(' '),
+      title: 'ค้นหาและปักหมุดสถานที่ความทรงจำ (Google Maps)',
+      onConfirm: ({ lat, lng, mapUrl, placeName }) => {
         latEl.value = lat;
         lngEl.value = lng;
+        if (mapUrl && memMapInput) memMapInput.value = mapUrl;
+        if (placeName && placeEl && !placeEl.value.trim()) placeEl.value = placeName;
         document.getElementById('mem-coord-label').textContent =
           `✓ ปักหมุดแล้ว: ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
       }
@@ -378,8 +398,9 @@ export function openMemoryModal(memory = null) {
     : 'บันทึกความทรงจำการท่องเที่ยว';
 
   document.getElementById('mem-date').value = memory?.visitDate || todayISO();
-  document.getElementById('mem-country').value = memory?.country || '';
-  document.getElementById('mem-province').value = memory?.province || '';
+  if (memLocationApi) {
+    memLocationApi.setValues(memory?.country || 'ไทย', memory?.province || '');
+  }
   document.getElementById('mem-place').value = memory?.place || '';
   document.getElementById('mem-note').value = memory?.note || '';
   document.getElementById('mem-map-url').value = '';
@@ -429,8 +450,9 @@ function updateDriveFolderPreview() {
   if (!el) return;
   const cfg = getCloudConfig();
   const date = document.getElementById('mem-date')?.value || todayISO();
-  const country = document.getElementById('mem-country')?.value || 'Country';
-  const province = document.getElementById('mem-province')?.value || 'Province';
+  const loc = memLocationApi ? memLocationApi.getValues() : { country: '', province: '' };
+  const country = loc.country || 'Country';
+  const province = loc.province || 'Province';
   const pathInfo = buildDriveFolderPath(date, country, province, cfg.driveRootFolder, cfg.driveStartYear);
   const driveStatus = isDriveConfigured()
     ? `<span class="text-emerald-600 font-medium">☁️ เชื่อมต่อ Google Drive แล้ว</span>`
@@ -505,8 +527,9 @@ async function handleSaveMemory(e) {
   e.preventDefault();
 
   const visitDate = document.getElementById('mem-date').value || todayISO();
-  const country = document.getElementById('mem-country').value.trim();
-  const province = document.getElementById('mem-province').value.trim();
+  const loc = memLocationApi ? memLocationApi.getValues() : { country: '', province: '' };
+  const country = loc.country;
+  const province = loc.province;
   const place = document.getElementById('mem-place').value.trim();
   const note = document.getElementById('mem-note').value.trim();
   const latStr = document.getElementById('mem-lat').value;

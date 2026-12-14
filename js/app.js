@@ -4,6 +4,7 @@ import {
   state,
   registerUser,
   loginUser,
+  resetUserPassword,
   loginDemoAccount,
   restoreSession,
   logoutUser
@@ -164,6 +165,74 @@ function initAuthUI() {
     showAppShell();
     showToast(`เข้าสู่บัญชีตัวอย่าง (${user.name}) เรียบร้อย!`);
   });
+
+  // Password Recovery / Reset Modal
+  const resetModal = document.getElementById('reset-password-modal');
+  const resetForm = document.getElementById('reset-password-form');
+  const closeResetModal = () => {
+    resetModal?.classList.add('hidden');
+    resetForm?.reset();
+  };
+
+  document.getElementById('open-reset-password-btn')?.addEventListener('click', () => {
+    const typedPhone = document.getElementById('signin-phone')?.value || '';
+    const resetPhoneEl = document.getElementById('reset-phone');
+    if (resetPhoneEl && typedPhone) resetPhoneEl.value = typedPhone;
+    resetModal?.classList.remove('hidden');
+    refreshIcons();
+  });
+
+  document.getElementById('close-reset-modal')?.addEventListener('click', closeResetModal);
+  document.getElementById('cancel-reset-modal')?.addEventListener('click', closeResetModal);
+  resetModal?.addEventListener('click', (e) => {
+    if (e.target.id === 'reset-password-modal') closeResetModal();
+  });
+
+  resetForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const phone = document.getElementById('reset-phone').value;
+    const name = document.getElementById('reset-name').value;
+    const newPassword = document.getElementById('reset-new-password').value;
+    const confirmPassword = document.getElementById('reset-confirm-password').value;
+
+    if (newPassword !== confirmPassword) {
+      alertError('รหัสผ่านไม่ตรงกัน', 'กรุณากรอกรหัสผ่านใหม่ทั้งสองช่องให้ตรงกันครับ');
+      return;
+    }
+
+    try {
+      const updatedUser = await resetUserPassword({ phone, name, newPassword });
+      closeResetModal();
+      const signinPhoneEl = document.getElementById('signin-phone');
+      const signinPassEl = document.getElementById('signin-password');
+      if (signinPhoneEl) signinPhoneEl.value = updatedUser.phone;
+      if (signinPassEl) signinPassEl.value = '';
+      alertSuccess('ตั้งรหัสผ่านใหม่สำเร็จ!', 'คุณสามารถใช้รหัสผ่านใหม่เข้าสู่ระบบได้ทันทีครับ');
+    } catch (err) {
+      alertError('กู้คืนรหัสผ่านไม่สำเร็จ', err.message);
+    }
+  });
+}
+
+const SVG_EYE_OPEN = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>`;
+const SVG_EYE_CLOSED = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>`;
+
+function initPasswordToggles() {
+  document.querySelectorAll('[data-toggle-password]').forEach((btn) => {
+    btn.innerHTML = SVG_EYE_OPEN;
+    btn.title = 'แสดงรหัสผ่าน';
+    btn.addEventListener('click', () => {
+      const targetId = btn.getAttribute('data-toggle-password');
+      const input = document.getElementById(targetId);
+      if (!input) return;
+      const isShowing = input.type === 'text';
+      input.type = isShowing ? 'password' : 'text';
+      btn.innerHTML = isShowing ? SVG_EYE_OPEN : SVG_EYE_CLOSED;
+      btn.title = isShowing ? 'แสดงรหัสผ่าน' : 'ซ่อนรหัสผ่าน';
+      btn.classList.toggle('text-sky-600', !isShowing);
+      btn.classList.toggle('text-slate-400', isShowing);
+    });
+  });
 }
 
 function initNavigation() {
@@ -192,6 +261,7 @@ function initNavigation() {
 
 async function bootstrap() {
   initAuthUI();
+  initPasswordToggles();
   initNavigation();
   initMapPickerControls();
 

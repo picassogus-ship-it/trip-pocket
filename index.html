@@ -80,17 +80,25 @@
       <!-- Sign In Form (Phone + Password) -->
       <form id="signin-form" class="space-y-4">
         <div>
-          <label class="block text-xs font-medium text-slate-600 mb-1.5">เบอร์โทรศัพท์</label>
+          <label class="block text-xs font-medium text-slate-600 mb-1.5">เบอร์โทรศัพท์ <span class="text-slate-400 font-normal">(รองรับ +66, 09, 08, 06)</span></label>
           <div class="relative">
             <i data-lucide="phone" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-            <input type="tel" id="signin-phone" required placeholder="08x-xxx-xxxx" autocomplete="tel" class="glass-input w-full pl-10 pr-4 py-2.5 rounded-xl text-sm" />
+            <input type="tel" id="signin-phone" required placeholder="08x / 09x / 06x หรือ +66..." autocomplete="tel" class="glass-input w-full pl-10 pr-4 py-2.5 rounded-xl text-sm" />
           </div>
         </div>
         <div>
-          <label class="block text-xs font-medium text-slate-600 mb-1.5">รหัสผ่าน</label>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="block text-xs font-medium text-slate-600">รหัสผ่าน</label>
+            <button type="button" id="open-reset-password-btn" class="text-[11px] font-medium text-sky-600 hover:underline">
+              ลืมรหัสผ่าน / กู้คืนรหัสผ่าน?
+            </button>
+          </div>
           <div class="relative">
             <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-            <input type="password" id="signin-password" required placeholder="กรอกรหัสผ่านของคุณ" autocomplete="current-password" class="glass-input w-full pl-10 pr-4 py-2.5 rounded-xl text-sm" />
+            <input type="password" id="signin-password" required placeholder="กรอกรหัสผ่านของคุณ" autocomplete="current-password" class="glass-input w-full pl-10 pr-11 py-2.5 rounded-xl text-sm" />
+            <button type="button" data-toggle-password="signin-password" aria-label="แสดง/ซ่อนรหัสผ่าน" class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-sky-600 transition">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
           </div>
         </div>
         <button type="submit" class="btn-primary w-full py-3 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2">
@@ -112,17 +120,20 @@
           </div>
         </div>
         <div>
-          <label class="block text-xs font-medium text-slate-600 mb-1.5">เบอร์โทรศัพท์</label>
+          <label class="block text-xs font-medium text-slate-600 mb-1.5">เบอร์โทรศัพท์ <span class="text-slate-400 font-normal">(รองรับ +66, 09, 08, 06)</span></label>
           <div class="relative">
             <i data-lucide="phone" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-            <input type="tel" id="signup-phone" required placeholder="08x-xxx-xxxx" autocomplete="tel" class="glass-input w-full pl-10 pr-4 py-2.5 rounded-xl text-sm" />
+            <input type="tel" id="signup-phone" required placeholder="08x / 09x / 06x หรือ +66..." autocomplete="tel" class="glass-input w-full pl-10 pr-4 py-2.5 rounded-xl text-sm" />
           </div>
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1.5">ตั้งรหัสผ่าน (อย่างน้อย 4 ตัวอักษร)</label>
           <div class="relative">
             <i data-lucide="key-round" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-            <input type="password" id="signup-password" required minlength="4" placeholder="ตั้งรหัสผ่านที่จำง่าย" autocomplete="new-password" class="glass-input w-full pl-10 pr-4 py-2.5 rounded-xl text-sm" />
+            <input type="password" id="signup-password" required minlength="4" placeholder="ตั้งรหัสผ่านที่จำง่าย" autocomplete="new-password" class="glass-input w-full pl-10 pr-11 py-2.5 rounded-xl text-sm" />
+            <button type="button" data-toggle-password="signup-password" aria-label="แสดง/ซ่อนรหัสผ่าน" class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-sky-600 transition">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
           </div>
         </div>
         <button type="submit" class="btn-primary w-full py-3 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2">
@@ -418,7 +429,8 @@
               </div>
             </div>
             <button type="button" id="planner-save-trip-btn" class="btn-primary px-5 py-2.5 rounded-2xl text-sm font-semibold inline-flex items-center gap-2">
-              <i data-lucide="save" class="w-4 h-4"></i> บันทึกแพลนทริป
+              <i data-lucide="save" class="w-4 h-4"></i>
+              <span>บันทึกแพลนทริป<span id="planner-save-summary-top" class="font-normal opacity-90 text-xs"></span></span>
             </button>
           </div>
 
@@ -475,11 +487,16 @@
           <!-- 3. Itinerary Stops Builder -->
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div class="lg:col-span-8 glass-card rounded-3xl p-5 space-y-4">
-              <h3 class="font-semibold text-slate-800 text-sm flex items-center gap-2">
-                <i data-lucide="route" class="w-4 h-4 text-sky-500"></i> 3. แผนสถานที่เที่ยวแบบแยกตามวัน (วันที่ &gt; ประเทศ &gt; จังหวัด &gt; สถานที่)
-              </h3>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-semibold text-slate-800 text-sm flex items-center gap-2">
+                  <i data-lucide="route" class="w-4 h-4 text-sky-500"></i> 3. แผนสถานที่เที่ยวแบบแยกตามวัน (วันที่ &gt; ประเทศ &gt; จังหวัด &gt; สถานที่)
+                </h3>
+                <button type="button" id="planner-optimize-route-btn" class="px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 bg-gradient-to-r from-indigo-500 to-sky-500 text-white shadow-md hover:brightness-105 transition">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> จัดเรียงเส้นทางอัตโนมัติ (ใกล้→ไกล)
+                </button>
+              </div>
 
-              <!-- Add Stop Form -->
+              <!-- Add / Edit Stop Form -->
               <form id="planner-add-stop-form" class="p-4 rounded-2xl bg-sky-50/65 border border-sky-100 space-y-3">
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   <div>
@@ -492,18 +509,20 @@
                   </div>
                   <div>
                     <label class="block text-[11px] font-medium text-slate-600 mb-0.5">ประเทศ</label>
-                    <input type="text" id="stop-country" placeholder="เช่น ญี่ปุ่น, ไทย" class="glass-input w-full px-3 py-2 rounded-xl text-xs" />
+                    <select id="stop-country-select" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs"></select>
+                    <input type="text" id="stop-country-custom" placeholder="พิมพ์ชื่อประเทศ..." class="glass-input w-full mt-1.5 px-2.5 py-1.5 rounded-xl text-xs hidden" />
                   </div>
                   <div>
                     <label class="block text-[11px] font-medium text-slate-600 mb-0.5">จังหวัด / เมือง</label>
-                    <input type="text" id="stop-province" placeholder="เช่น โตเกียว, เชียงใหม่" class="glass-input w-full px-3 py-2 rounded-xl text-xs" />
+                    <select id="stop-province-select" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs"></select>
+                    <input type="text" id="stop-province-custom" placeholder="พิมพ์ชื่อเมือง/จังหวัด..." class="glass-input w-full mt-1.5 px-2.5 py-1.5 rounded-xl text-xs hidden" />
                   </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div class="sm:col-span-2">
                     <label class="block text-[11px] font-medium text-slate-600 mb-0.5">ชื่อสถานที่ที่จะไป *</label>
-                    <input type="text" id="stop-name" placeholder="เช่น วัดอาซากุสะ, ตลาดคุโรมง..." class="glass-input w-full px-3 py-2 rounded-xl text-xs" />
+                    <input type="text" id="stop-name" placeholder="เช่น น้ำตกพลิ้ว, วัดอาซากุสะ, ตลาดคุโรมง..." class="glass-input w-full px-3 py-2 rounded-xl text-xs" />
                   </div>
                   <div>
                     <label class="block text-[11px] font-medium text-slate-600 mb-0.5">หมวดหมู่</label>
@@ -518,23 +537,33 @@
                 </div>
 
                 <div class="space-y-1.5">
-                  <label class="block text-[11px] font-medium text-slate-600">ลิ้งก์สถานที่ (Google Map) — ระบบวิเคราะห์พิกัดเพื่อคำนวณระยะทางให้อัตโนมัติ</label>
+                  <label class="block text-[11px] font-medium text-slate-600">ลิ้งก์สถานที่ (Google Maps) — วางลิ้งก์แชร์หรือกดค้นหาจาก Google Maps ได้เลย</label>
                   <div class="flex flex-col sm:flex-row gap-2">
-                    <input type="text" id="stop-map-url" placeholder="วางลิ้งก์ Google Maps หรือพิกัดเช่น 35.7147, 139.7966" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
-                    <button type="button" id="stop-pick-map-btn" class="btn-glass px-3 py-2 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 shrink-0">
-                      <i data-lucide="map-pin" class="w-3.5 h-3.5 text-sky-600"></i> ปักหมุดแผนที่
-                    </button>
+                    <input type="text" id="stop-map-url" placeholder="วางลิ้งก์แชร์จาก Google Maps (maps.app.goo.gl หรือ google.com/maps)" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
+                    <div class="flex gap-1.5 shrink-0">
+                      <button type="button" id="stop-open-gmaps-btn" title="เปิดค้นหาชื่อนี้บน Google Maps โดยตรง" class="btn-emerald px-3 py-2 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1">
+                        <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Google Maps
+                      </button>
+                      <button type="button" id="stop-pick-map-btn" class="btn-glass px-3 py-2 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1">
+                        <i data-lucide="map-pin" class="w-3.5 h-3.5 text-sky-600"></i> ค้นหา / ปักหมุด
+                      </button>
+                    </div>
                   </div>
                   <input type="hidden" id="stop-lat" />
                   <input type="hidden" id="stop-lng" />
-                  <div id="stop-coord-status" class="text-[11px] text-slate-400">วางลิ้งก์ Google Map เพื่อวิเคราะห์พิกัดอัตโนมัติ</div>
+                  <div id="stop-coord-status" class="text-[11px] text-slate-400">วางลิ้งก์แชร์จาก Google Maps หรือกด "ค้นหา / ปักหมุด" เพื่อคำนวณระยะทางอัตโนมัติ</div>
                 </div>
 
                 <div class="flex flex-col sm:flex-row gap-2">
                   <input type="text" id="stop-notes" placeholder="โน้ตเพิ่มเติม (เช่น เวลาเปิด-ปิด, ค่าเข้าชม, เมนูแนะนำ)" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
-                  <button type="submit" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0">
-                    <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มลงแผนเที่ยว
-                  </button>
+                  <div class="flex gap-1.5 shrink-0">
+                    <button type="button" id="stop-cancel-edit-btn" class="hidden btn-glass px-3 py-2 rounded-xl text-xs font-medium">
+                      ยกเลิกแก้ไข
+                    </button>
+                    <button type="submit" id="stop-submit-btn" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5">
+                      <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มลงแผนเที่ยว
+                    </button>
+                  </div>
                 </div>
               </form>
 
@@ -561,6 +590,15 @@
               </form>
               <div id="planner-checklist-items" class="space-y-2 max-h-80 overflow-y-auto"></div>
             </div>
+          </div>
+
+          <!-- Bottom Save Bar -->
+          <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <p class="text-xs text-slate-500">💡 กดบันทึกเพื่ออัปเดตโรงแรม สถานที่ และเส้นทางนำทางบนหน้าหลักทันที</p>
+            <button type="button" id="planner-save-trip-btn-bottom" class="btn-primary px-6 py-2.5 rounded-2xl text-sm font-semibold inline-flex items-center gap-2">
+              <i data-lucide="save" class="w-4 h-4"></i>
+              <span>บันทึกแพลนทริป<span id="planner-save-summary-bottom" class="font-normal opacity-90 text-xs"></span></span>
+            </button>
           </div>
         </div>
       </section>
@@ -668,7 +706,12 @@
               </div>
               <div>
                 <label class="block text-xs font-medium text-slate-600 mb-1">เปลี่ยนรหัสผ่านใหม่ (เว้นว่างหากไม่เปลี่ยน)</label>
-                <input type="password" id="settings-new-password" placeholder="รหัสผ่านใหม่ (อย่างน้อย 4 ตัวอักษร)" class="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm" />
+                <div class="relative">
+                  <input type="password" id="settings-new-password" placeholder="รหัสผ่านใหม่ (อย่างน้อย 4 ตัวอักษร)" class="glass-input w-full pl-3.5 pr-11 py-2.5 rounded-xl text-sm" />
+                  <button type="button" data-toggle-password="settings-new-password" aria-label="แสดง/ซ่อนรหัสผ่าน" class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-sky-600 transition">
+                    <i data-lucide="eye" class="w-4 h-4"></i>
+                  </button>
+                </div>
               </div>
               <div class="flex items-center justify-between pt-2">
                 <button type="submit" class="btn-primary px-5 py-2.5 rounded-xl text-xs font-semibold">บันทึกโปรไฟล์</button>
@@ -834,11 +877,13 @@
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-600 mb-1">ประเทศ *</label>
-            <input type="text" id="mem-country" required placeholder="เช่น ญี่ปุ่น, ไทย, สวิตเซอร์แลนด์" class="glass-input w-full px-3 py-2 rounded-xl text-sm" />
+            <select id="mem-country-select" required class="glass-input w-full px-3 py-2 rounded-xl text-sm"></select>
+            <input type="text" id="mem-country-custom" placeholder="พิมพ์ชื่อประเทศ..." class="glass-input w-full mt-1.5 px-3 py-2 rounded-xl text-xs hidden" />
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-600 mb-1">จังหวัด / เมือง *</label>
-            <input type="text" id="mem-province" required placeholder="เช่น โตเกียว, เชียงใหม่" class="glass-input w-full px-3 py-2 rounded-xl text-sm" />
+            <select id="mem-province-select" required class="glass-input w-full px-3 py-2 rounded-xl text-sm"></select>
+            <input type="text" id="mem-province-custom" placeholder="พิมพ์ชื่อเมือง/จังหวัด..." class="glass-input w-full mt-1.5 px-3 py-2 rounded-xl text-xs hidden" />
           </div>
         </div>
 
@@ -942,31 +987,116 @@
   </div>
 
   <!-- =========================================================
-       MODAL 4: INTERACTIVE LEAFLET MAP PICKER
+       MODAL 4: GOOGLE-POWERED INTERACTIVE MAP PICKER
        ========================================================= -->
   <div id="map-picker-modal" class="fixed inset-0 z-[60] hidden modal-backdrop flex items-center justify-center p-3 sm:p-5">
-    <div class="glass-strong rounded-3xl w-full max-w-xl overflow-hidden animate-modal-pop">
-      <div class="px-5 py-3.5 border-b border-slate-200/60 flex items-center justify-between">
-        <h3 id="map-picker-title" class="font-bold text-base text-slate-800">ปักหมุดพิกัดสถานที่</h3>
-        <button type="button" id="close-map-picker" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500">
+    <div class="glass-strong rounded-3xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-modal-pop">
+      <div class="px-5 py-3.5 border-b border-slate-200/60 flex items-center justify-between gap-2">
+        <h3 id="map-picker-title" class="font-bold text-base text-slate-800 truncate">ค้นหาและปักหมุดสถานที่ (Google Maps)</h3>
+        <button type="button" id="close-map-picker" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500 shrink-0">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
-      <div class="p-4 space-y-3">
-        <div class="flex gap-2">
-          <input type="text" id="map-picker-search" placeholder="ค้นหาชื่อสถานที่ เช่น Tokyo Tower, Chiang Mai..." class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
-          <button type="button" id="map-picker-search-btn" class="btn-primary px-4 py-2 rounded-xl text-xs font-medium">ค้นหา</button>
+      <div class="p-4 overflow-y-auto space-y-3">
+        <!-- Row 1: Search Box + Open Directly in Google Maps -->
+        <div class="space-y-1.5 relative">
+          <div class="flex flex-wrap gap-2">
+            <input type="text" id="map-picker-search" placeholder="พิมพ์ชื่อสถานที่ เช่น น้ำตกพลิ้ว จันทบุรี, หาดแม่พิมพ์ ระยอง..." class="glass-input flex-1 min-w-[180px] px-3 py-2 rounded-xl text-xs" />
+            <button type="button" id="map-picker-search-btn" class="btn-primary px-3.5 py-2 rounded-xl text-xs font-medium shrink-0">ค้นหา</button>
+            <button type="button" id="map-picker-open-gmaps-btn" class="btn-emerald px-3 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1 shrink-0">
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i> ค้นหาบน Google Maps
+            </button>
+          </div>
+          <!-- Multi-result search dropdown -->
+          <div id="map-picker-results" class="hidden rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden max-h-48 overflow-y-auto"></div>
         </div>
-        <div id="leaflet-picker-canvas" class="w-full h-72 rounded-2xl border border-white shadow-inner"></div>
-        <div class="flex items-center justify-between text-xs">
-          <span class="text-slate-500">คลิกหรือลากหมุดบนแผนที่เพื่อเลือกพิกัด</span>
-          <span id="map-picker-coords-label" class="font-mono text-sky-700 font-medium">-</span>
+
+        <!-- Row 2: Direct Google Maps Share Link Paste Box -->
+        <div class="p-2.5 rounded-2xl bg-sky-50/80 border border-sky-100 space-y-1">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-semibold text-sky-700 shrink-0">📍 วางลิ้งก์ Google Maps:</span>
+            <input type="text" id="map-picker-gmap-paste" placeholder="ก๊อปลิ้งก์แชร์จากแอป Google Maps มาวางตรงนี้ ปักหมุดทันที!" class="glass-input flex-1 px-2.5 py-1.5 rounded-lg text-xs" />
+          </div>
+          <div id="map-picker-paste-status" class="text-[11px]"></div>
         </div>
-        <div class="flex justify-end gap-2 pt-1">
-          <button type="button" id="cancel-map-picker" class="btn-glass px-4 py-2 rounded-xl text-xs font-medium">ยกเลิก</button>
-          <button type="button" id="confirm-map-picker" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold">ใช้พิกัดนี้</button>
+
+        <!-- Row 3: Map Layer Switcher -->
+        <div class="flex items-center justify-between gap-2">
+          <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100/80">
+            <button type="button" data-map-layer="google" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-sky-500 text-white transition">แผนที่ Google</button>
+            <button type="button" data-map-layer="satellite" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white/80 text-slate-600 transition">ดาวเทียม</button>
+            <button type="button" data-map-layer="osm" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white/80 text-slate-600 transition">OSM</button>
+          </div>
+          <span id="map-picker-coords-label" class="font-mono text-xs text-sky-700 font-medium">-</span>
+        </div>
+
+        <!-- Interactive Map Canvas -->
+        <div id="leaflet-picker-canvas" class="w-full h-64 sm:h-72 rounded-2xl border border-white shadow-inner"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <span class="text-[11px] text-slate-500">คลิกหรือลากหมุดบนแผนที่ หรือวางลิ้งก์แชร์ Google Maps ด้านบน</span>
+          <div class="flex gap-2">
+            <button type="button" id="cancel-map-picker" class="btn-glass px-4 py-2 rounded-xl text-xs font-medium">ยกเลิก</button>
+            <button type="button" id="confirm-map-picker" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold">ใช้พิกัดนี้</button>
+          </div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 5: PASSWORD RECOVERY / RESET MODAL
+       ========================================================= -->
+  <div id="reset-password-modal" class="fixed inset-0 z-[60] hidden modal-backdrop flex items-center justify-center p-3 sm:p-5">
+    <div class="glass-strong rounded-3xl w-full max-w-md overflow-hidden animate-modal-pop">
+      <div class="px-5 py-4 border-b border-slate-200/60 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-8 h-8 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center">
+            <i data-lucide="key-round" class="w-4 h-4"></i>
+          </span>
+          <h3 class="font-bold text-base text-slate-800">กู้คืน / ตั้งรหัสผ่านใหม่</h3>
+        </div>
+        <button type="button" id="close-reset-modal" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="reset-password-form" class="p-5 space-y-3.5">
+        <p class="text-xs text-slate-500 leading-relaxed">
+          กรอกเบอร์โทรศัพท์และชื่อเจ้าของบัญชีที่ลงทะเบียนไว้ เพื่อยืนยันตัวตนและตั้งรหัสผ่านใหม่ทันที
+        </p>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">เบอร์โทรศัพท์ที่ลงทะเบียน <span class="text-slate-400 font-normal">(+66, 09, 08, 06)</span></label>
+          <input type="tel" id="reset-phone" required placeholder="08x / 09x / 06x หรือ +66..." class="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">ชื่อเจ้าของบัญชีที่ลงทะเบียนไว้</label>
+          <input type="text" id="reset-name" required placeholder="กรอกชื่อให้ตรงกับตอนสมัคร" class="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">รหัสผ่านใหม่ (อย่างน้อย 4 ตัวอักษร)</label>
+          <div class="relative">
+            <input type="password" id="reset-new-password" required minlength="4" placeholder="ตั้งรหัสผ่านใหม่" class="glass-input w-full pl-3.5 pr-11 py-2.5 rounded-xl text-sm" />
+            <button type="button" data-toggle-password="reset-new-password" aria-label="แสดง/ซ่อนรหัสผ่าน" class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-sky-600 transition">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">ยืนยันรหัสผ่านใหม่อีกครั้ง</label>
+          <div class="relative">
+            <input type="password" id="reset-confirm-password" required minlength="4" placeholder="พิมพ์รหัสผ่านใหม่อีกครั้ง" class="glass-input w-full pl-3.5 pr-11 py-2.5 rounded-xl text-sm" />
+            <button type="button" data-toggle-password="reset-confirm-password" aria-label="แสดง/ซ่อนรหัสผ่าน" class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-sky-600 transition">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <div class="pt-2 flex items-center justify-end gap-2">
+          <button type="button" id="cancel-reset-modal" class="btn-glass px-4 py-2.5 rounded-xl text-xs font-medium">ยกเลิก</button>
+          <button type="submit" class="btn-primary px-5 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5">
+            <i data-lucide="check" class="w-4 h-4"></i> บันทึกรหัสผ่านใหม่
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 
