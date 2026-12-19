@@ -230,6 +230,9 @@ export function buildGoogleMapsDirectionUrl(origin, destination) {
     if (pt.lat !== null && pt.lat !== undefined && pt.lng !== null && pt.lng !== undefined && pt.lat !== '' && pt.lng !== '') {
       return `${pt.lat},${pt.lng}`;
     }
+    if (pt.address && String(pt.address).trim() && !/^https?:\/\//i.test(pt.address)) {
+      return String(pt.address).trim();
+    }
     const label = [pt.name, pt.province, pt.country].filter(Boolean).join(', ');
     return label || '';
   };
@@ -250,8 +253,11 @@ export function buildGoogleMapsDirectionUrl(origin, destination) {
 
 export function buildGoogleMapsPlaceUrl(item) {
   if (item?.mapUrl && /^https?:\/\//i.test(item.mapUrl)) return item.mapUrl;
-  if (item?.lat != null && item?.lng != null) {
+  if (item?.lat != null && item?.lng != null && item?.lat !== '' && item?.lng !== '') {
     return `https://www.google.com/maps/search/?api=1&query=${item.lat},${item.lng}`;
+  }
+  if (item?.address && String(item.address).trim() && !/^https?:\/\//i.test(item.address)) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(String(item.address).trim())}`;
   }
   const label = [item?.name, item?.province, item?.country].filter(Boolean).join(', ');
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(label || 'Thailand')}`;
@@ -360,8 +366,9 @@ export async function estimateRouteSegment(fromPt, toPt) {
 
 // ==========================================
 // 1-Click Automatic Nearest-Neighbor Route Optimizer (Per Day)
+// Day 1 starts from Home Location (when active & pinned), Day 2+ starts from Hotel!
 // ==========================================
-export function optimizeStopsByDistance(stops, hotels = []) {
+export function optimizeStopsByDistance(stops, hotels = [], homeOrigin = null) {
   const validCoord = (p) =>
     p && p.lat !== null && p.lat !== undefined && p.lng !== null && p.lng !== undefined && !isNaN(Number(p.lat)) && !isNaN(Number(p.lng));
 
@@ -399,18 +406,25 @@ export function optimizeStopsByDistance(stops, hotels = []) {
     return km;
   };
 
+  let dayNumber = 0;
   for (const [dateKey, dayStops] of grouped.entries()) {
+    dayNumber++;
     const timeSlots = dayStops.map((s) => s.time || '');
     const withCoords = dayStops.filter(validCoord);
     const withoutCoords = dayStops.filter((s) => !validCoord(s));
     missingCoordsCount += withoutCoords.length;
 
-    const startHotel = getHotelForDate(dateKey);
-    totalBeforeKm += computePathKm(startHotel, dayStops);
+    // Day 1 uses Home Location when active & pinned; subsequent days use Hotel
+    const startAnchor =
+      dayNumber === 1 && validCoord(homeOrigin)
+        ? homeOrigin
+        : getHotelForDate(dateKey);
+
+    totalBeforeKm += computePathKm(startAnchor, dayStops);
 
     if (withCoords.length <= 1) {
       optimizedAll.push(...dayStops);
-      totalAfterKm += computePathKm(startHotel, dayStops);
+      totalAfterKm += computePathKm(startAnchor, dayStops);
       continue;
     }
 
@@ -418,7 +432,7 @@ export function optimizeStopsByDistance(stops, hotels = []) {
     const remaining = [...withCoords];
     const ordered = [];
 
-    let currentAnchor = startHotel;
+    let currentAnchor = startAnchor;
     if (!currentAnchor) {
       const first = remaining.shift();
       ordered.push(first);
@@ -450,7 +464,7 @@ export function optimizeStopsByDistance(stops, hotels = []) {
       if (timeSlots[idx]) s.time = timeSlots[idx];
     });
 
-    totalAfterKm += computePathKm(startHotel, mergedDay);
+    totalAfterKm += computePathKm(startAnchor, mergedDay);
     optimizedAll.push(...mergedDay);
   }
 

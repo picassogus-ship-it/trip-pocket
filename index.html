@@ -708,6 +708,42 @@
                 <label class="block text-xs font-medium text-slate-600 mb-1">เบอร์โทรศัพท์ (ใช้เข้าสู่ระบบ)</label>
                 <input type="text" id="settings-phone" disabled class="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm opacity-70 cursor-not-allowed" />
               </div>
+
+              <!-- Home Location / Default Day-1 Starting Origin -->
+              <div class="p-3.5 rounded-2xl bg-white/75 border border-white shadow-sm space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-semibold text-[#1d1d1f] flex items-center gap-1.5">
+                    <i data-lucide="home" class="w-4 h-4 text-[#0071e3]"></i> ที่อยู่บ้าน / จุดเริ่มต้นการเดินทาง (Location)
+                  </span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label class="block text-[11px] font-medium text-slate-500 mb-0.5">ชื่อเรียกจุดเริ่มต้น</label>
+                    <input type="text" id="settings-home-label" placeholder="เช่น บ้าน" value="บ้าน" class="glass-input w-full px-3 py-2 rounded-xl text-xs" />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="block text-[11px] font-medium text-slate-500 mb-0.5">ที่อยู่ หรือ วางลิ้งก์ Google Maps</label>
+                    <div class="flex gap-1.5">
+                      <input type="text" id="settings-home-address" placeholder="วางลิ้งก์ Google Maps หรือระบุที่อยู่..." class="glass-input flex-1 min-w-0 px-3 py-2 rounded-xl text-xs" />
+                      <button type="button" id="settings-home-pick-map-btn" class="btn-emerald px-3 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1 shrink-0">
+                        <i data-lucide="map-pinned" class="w-3.5 h-3.5"></i> ค้นหาบนแผนที่
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <input type="hidden" id="settings-home-lat" />
+                <input type="hidden" id="settings-home-lng" />
+                <input type="hidden" id="settings-home-map-url" />
+                <div id="settings-home-coord-status" class="text-[11px] text-slate-400">วางลิ้งก์ Google Maps หรือกด "ค้นหาบนแผนที่" เพื่อผูกพิกัดจุดเริ่มต้น</div>
+
+                <label class="flex items-start gap-2.5 pt-1.5 border-t border-slate-200/60 cursor-pointer select-none">
+                  <input type="checkbox" id="settings-home-use-origin" class="mt-0.5 w-4 h-4 rounded accent-[#0071e3] shrink-0" />
+                  <span class="text-xs text-[#1d1d1f] leading-snug">
+                    <strong>ใช้ที่อยู่นี้เป็นจุดเริ่มต้นการเดินทางเสมอ</strong>
+                    <span class="block text-[11px] text-[#6e6e73]">เมื่อติ๊กไว้ วันแรกของทุกทริปจะเริ่มคำนวณระยะทาง จัดเรียงเส้นทาง และนำทางออกจากที่อยู่นี้โดยอัตโนมัติ</span>
+                  </span>
+                </label>
+              </div>
               <div>
                 <label class="block text-xs font-medium text-slate-600 mb-1">เปลี่ยนรหัสผ่านใหม่ (เว้นว่างหากไม่เปลี่ยน)</label>
                 <div class="relative">

@@ -309,6 +309,7 @@ async function bootstrap() {
     onProfileChanged: () => {
       updateHeaderProfile();
       renderDashboard();
+      renderPlanner();
     },
     onLogout: () => {
       logoutUser();

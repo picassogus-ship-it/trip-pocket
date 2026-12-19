@@ -155,11 +155,35 @@ export async function sbFetchUserData(userId) {
   if (memRes.error) throw memRes.error;
   if (wishRes.error) throw wishRes.error;
 
+  const rawWish = (wishRes.data || []).map((r) => r.payload).filter(Boolean);
+  const prefsRow = rawWish.find((item) => item && item._isUserPrefs === true) || null;
+  const cleanWishlist = rawWish.filter((item) => !item._isUserPrefs);
+
   return {
-    trips: (tripsRes.data || []).map((r) => r.payload),
-    memories: (memRes.data || []).map((r) => r.payload),
-    wishlist: (wishRes.data || []).map((r) => r.payload)
+    trips: (tripsRes.data || []).map((r) => r.payload).filter(Boolean),
+    memories: (memRes.data || []).map((r) => r.payload).filter(Boolean),
+    wishlist: cleanWishlist,
+    userPrefs: prefsRow
   };
+}
+
+export async function sbUpsertUserPrefs(userId, prefsObj) {
+  const client = getSupabaseClient();
+  if (!client || !userId) return;
+  const recordId = `prefs_${userId}`;
+  const payload = {
+    id: recordId,
+    _isUserPrefs: true,
+    ...prefsObj,
+    updatedAt: new Date().toISOString()
+  };
+  const { error } = await client.from('tp_wishlist').upsert({
+    id: recordId,
+    user_id: userId,
+    payload,
+    updated_at: new Date().toISOString()
+  });
+  if (error) throw error;
 }
 
 export async function sbUpsertRecord(table, userId, item) {

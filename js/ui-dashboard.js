@@ -4,6 +4,8 @@ import {
   state,
   computeTravelStats,
   getUpcomingTrip,
+  getActiveHomeOrigin,
+  getHotelForDate,
   sortStops,
   addWishlistItem,
   deleteWishlistItem,
@@ -398,8 +400,29 @@ export async function openUpcomingTripPopup(trip) {
     groupedByDate.get(key).push(s);
   });
 
-  // Render Hotels section + Itinerary skeleton with async distance placeholders
+  // Render Home Starting Origin (if enabled) + Hotels section + Itinerary skeleton
   let html = '';
+  const homeOrigin = getActiveHomeOrigin();
+
+  if (homeOrigin) {
+    const homeMapLink = buildGoogleMapsPlaceUrl(homeOrigin);
+    html += `
+      <div class="mb-4">
+        <div class="text-xs font-semibold uppercase tracking-wide text-sky-700 mb-2 flex items-center gap-1.5">
+          <i data-lucide="home" class="w-4 h-4"></i> จุดเริ่มต้นการเดินทาง (วันแรก)
+        </div>
+        <div class="p-3.5 rounded-2xl bg-sky-50/80 border border-sky-100 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-semibold text-sm text-slate-800 truncate">🏠 ${escapeHtml(homeOrigin.name)}</div>
+            <div class="text-xs text-slate-500 truncate">${escapeHtml(homeOrigin.address && !homeOrigin.address.startsWith('http') ? homeOrigin.address : 'ใช้ที่อยู่เริ่มต้นจากหน้าข้อมูลโปรไฟล์')}</div>
+          </div>
+          <a href="${escapeHtml(homeMapLink)}" target="_blank" rel="noopener" class="shrink-0 px-3 py-1.5 rounded-xl bg-white text-sky-700 border border-sky-200 hover:bg-sky-600 hover:text-white text-xs font-medium inline-flex items-center gap-1 transition shadow-sm">
+            <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> ดูหมุด
+          </a>
+        </div>
+      </div>
+    `;
+  }
 
   if (hotels.length > 0) {
     html += `
@@ -436,12 +459,12 @@ export async function openUpcomingTripPopup(trip) {
       </div>
     `;
   } else {
-    const primaryHotel = hotels[0] || null;
     const segmentJobs = [];
     let dayNum = 0;
 
     for (const [dateKey, dayStops] of groupedByDate.entries()) {
       dayNum++;
+      const dayHotel = getHotelForDate(hotels, dateKey);
       const dayLabel = dateKey === 'ยังไม่ระบุวัน' ? dateKey : `วันที่ ${dayNum} • ${formatThaiDate(dateKey)}`;
       html += `
         <div class="mb-5">
@@ -453,8 +476,15 @@ export async function openUpcomingTripPopup(trip) {
 
       dayStops.forEach((stop, idx) => {
         // Determine origin point for this leg:
-        // First stop of the day -> from hotel (if available), otherwise previous stop
-        const originPoint = idx === 0 ? primaryHotel : dayStops[idx - 1];
+        // Day 1, Stop #1 -> Home Location (if enabled in Profile), otherwise hotel
+        // Day 2+, Stop #1 -> Hotel for that date
+        // Stop #2+ -> Previous stop of the same day
+        const originPoint =
+          idx === 0
+            ? dayNum === 1 && homeOrigin
+              ? homeOrigin
+              : dayHotel
+            : dayStops[idx - 1];
         const segId = `seg_${dayNum}_${idx}`;
         const directUrl = buildGoogleMapsDirectionUrl(originPoint, stop);
         const placeUrl = buildGoogleMapsPlaceUrl(stop);
@@ -472,8 +502,8 @@ export async function openUpcomingTripPopup(trip) {
               ${
                 originPoint
                   ? `<div id="${segId}" class="mb-2 px-2.5 py-1.5 rounded-xl bg-sky-50/80 border border-sky-100 text-xs text-sky-800 flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <i data-lucide="route" class="w-3.5 h-3.5 text-sky-500 shrink-0"></i>
-                      <span>จาก <strong>${escapeHtml(originPoint.name)}</strong> → <strong>${escapeHtml(stop.name)}</strong></span>
+                      <i data-lucide="${originPoint.isHome ? 'home' : 'route'}" class="w-3.5 h-3.5 text-sky-500 shrink-0"></i>
+                      <span>จาก <strong>${originPoint.isHome ? '🏠 ' : ''}${escapeHtml(originPoint.name)}</strong> → <strong>${escapeHtml(stop.name)}</strong></span>
                       <span class="seg-metrics text-indigo-600 font-medium">• กำลังคำนวณระยะทาง...</span>
                     </div>`
                   : ''

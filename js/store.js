@@ -14,7 +14,8 @@ import {
   sbUpsertUser,
   sbFetchUserData,
   sbUpsertRecord,
-  sbDeleteRecord
+  sbDeleteRecord,
+  sbUpsertUserPrefs
 } from './cloud.js';
 
 const USERS_KEY = 'tp_users_v1';
@@ -525,11 +526,18 @@ export async function loadUserData() {
   if (isSupabaseConfigured()) {
     try {
       const cloud = await sbFetchUserData(state.user.id);
-      if (cloud && (cloud.trips.length || cloud.memories.length || cloud.wishlist.length)) {
-        state.trips = cloud.trips;
-        state.memories = cloud.memories;
-        state.wishlist = cloud.wishlist;
-        persistCurrentLocal();
+      if (cloud) {
+        if (cloud.trips.length || cloud.memories.length || cloud.wishlist.length) {
+          state.trips = cloud.trips;
+          state.memories = cloud.memories;
+          state.wishlist = cloud.wishlist;
+          persistCurrentLocal();
+        }
+        if (cloud.userPrefs?.homeLocation) {
+          state.user.homeLocation = cloud.userPrefs.homeLocation;
+          const users = readLocalUsers().map((u) => (u.id === state.user.id ? { ...state.user } : u));
+          writeLocalUsers(users);
+        }
       }
     } catch (err) {
       console.warn('Supabase fetch warning, using local cache:', err);
@@ -542,6 +550,9 @@ export async function syncLocalToSupabase() {
     throw new Error('กรุณาตั้งค่า Supabase URL และ Anon Key ก่อนซิงค์ข้อมูล');
   }
   await sbUpsertUser(state.user);
+  if (state.user.homeLocation) {
+    await sbUpsertUserPrefs(state.user.id, { homeLocation: state.user.homeLocation });
+  }
   for (const trip of state.trips) {
     await sbUpsertRecord('tp_trips', state.user.id, trip);
   }
@@ -554,12 +565,15 @@ export async function syncLocalToSupabase() {
 }
 
 // ==========================================
-// Profile Updates
+// Profile & Home Start Origin Updates
 // ==========================================
-export async function updateUserProfile({ name, avatar, newPassword }) {
+export async function updateUserProfile({ name, avatar, newPassword, homeLocation }) {
   if (!state.user) return;
   if (name && name.trim()) state.user.name = name.trim();
   if (avatar !== undefined) state.user.avatar = avatar;
+  if (homeLocation !== undefined) {
+    state.user.homeLocation = homeLocation;
+  }
   if (newPassword) {
     if (newPassword.length < 4) throw new Error('รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร');
     state.user.passwordHash = await hashPassword(newPassword);
@@ -571,11 +585,50 @@ export async function updateUserProfile({ name, avatar, newPassword }) {
   if (isSupabaseConfigured()) {
     try {
       await sbUpsertUser(state.user);
+      if (state.user.homeLocation !== undefined) {
+        await sbUpsertUserPrefs(state.user.id, { homeLocation: state.user.homeLocation });
+      }
     } catch (err) {
       console.warn('Supabase profile sync warning:', err);
     }
   }
   return state.user;
+}
+
+/**
+ * Return active Home Starting Location if the user filled it in AND checked "useAsStartOrigin"
+ */
+export function getActiveHomeOrigin() {
+  const home = state.user?.homeLocation;
+  if (!home || !home.useAsStartOrigin) return null;
+  const hasLocation =
+    (home.lat != null && home.lng != null && !isNaN(home.lat) && !isNaN(home.lng)) ||
+    Boolean((home.address || '').trim()) ||
+    Boolean((home.mapUrl || '').trim());
+  if (!hasLocation) return null;
+
+  return {
+    name: (home.label || '').trim() || (home.address || '').trim() || 'บ้าน',
+    address: (home.address || '').trim(),
+    mapUrl: (home.mapUrl || '').trim(),
+    lat: home.lat != null && home.lat !== '' && !isNaN(Number(home.lat)) ? Number(home.lat) : null,
+    lng: home.lng != null && home.lng !== '' && !isNaN(Number(home.lng)) ? Number(home.lng) : null,
+    isHome: true
+  };
+}
+
+/**
+ * Pick the best hotel for a given date (falls back to primary hotel)
+ */
+export function getHotelForDate(hotels = [], dateKey = '') {
+  if (!Array.isArray(hotels) || hotels.length === 0) return null;
+  if (dateKey && dateKey !== 'ยังไม่ระบุวัน') {
+    const matched = hotels.find(
+      (h) => (!h.checkIn || dateKey >= h.checkIn) && (!h.checkOut || dateKey <= h.checkOut)
+    );
+    if (matched) return matched;
+  }
+  return hotels[0];
 }
 
 // ==========================================

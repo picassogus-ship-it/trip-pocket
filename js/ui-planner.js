@@ -5,7 +5,9 @@ import {
   saveTrip,
   deleteTrip,
   saveMemory,
-  sortStops
+  sortStops,
+  getActiveHomeOrigin,
+  getHotelForDate
 } from './store.js';
 import {
   uid,
@@ -623,7 +625,8 @@ function handleToggleOptimizeRoute() {
   // Save original order snapshot before optimizing
   draftTrip.originalStopsBackup = JSON.parse(JSON.stringify(draftTrip.stops));
 
-  const result = optimizeStopsByDistance(draftTrip.stops, draftTrip.hotels);
+  const homeOrigin = getActiveHomeOrigin();
+  const result = optimizeStopsByDistance(draftTrip.stops, draftTrip.hotels, homeOrigin);
   if (result.optimizedDaysCount === 0) {
     draftTrip.originalStopsBackup = null;
     alertError(
@@ -1021,10 +1024,24 @@ async function renderDraftStops() {
 
   let html = '';
   const segJobs = [];
+  const homeOrigin = getActiveHomeOrigin();
   let dayIdx = 0;
+
+  if (homeOrigin) {
+    html += `
+      <div class="mb-3 px-3 py-2 rounded-2xl bg-white/75 border border-white text-xs text-[#1d1d1f] flex flex-wrap items-center justify-between gap-2 shadow-sm">
+        <span class="inline-flex items-center gap-1.5">
+          <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 font-semibold text-[10px]">วันแรก</span>
+          <span>จุดเริ่มต้นการเดินทาง: <strong>🏠 ${escapeHtml(homeOrigin.name)}</strong></span>
+        </span>
+        <span class="text-[11px] text-[#6e6e73]">ปรับได้ที่หน้าตั้งค่าโปรไฟล์</span>
+      </div>
+    `;
+  }
 
   for (const [dateKey, dayStops] of grouped.entries()) {
     dayIdx++;
+    const dayHotel = getHotelForDate(draftTrip.hotels, dateKey);
     html += `
       <div class="mb-4">
         <div class="text-xs font-semibold text-sky-700 mb-2 flex items-center gap-2">
@@ -1036,7 +1053,12 @@ async function renderDraftStops() {
 
     dayStops.forEach((stop, i) => {
       const cat = CATEGORY_MAP[stop.category] || CATEGORY_MAP.attraction;
-      const prevPt = i === 0 ? draftTrip.hotels?.[0] || null : dayStops[i - 1];
+      const prevPt =
+        i === 0
+          ? dayIdx === 1 && homeOrigin
+            ? homeOrigin
+            : dayHotel
+          : dayStops[i - 1];
       const segId = `edit_seg_${stop.id}`;
       if (prevPt) segJobs.push({ segId, from: prevPt, to: stop });
 
@@ -1045,8 +1067,8 @@ async function renderDraftStops() {
           ${
             prevPt
               ? `<div id="${segId}" class="text-[11px] text-sky-700 bg-sky-50/80 px-2.5 py-1 rounded-lg mb-2 inline-flex flex-wrap items-center gap-1">
-                  <i data-lucide="arrow-right" class="w-3 h-3"></i>
-                  <span>จาก ${escapeHtml(prevPt.name || 'ที่พัก')}</span>
+                  <i data-lucide="${prevPt.isHome ? 'home' : 'arrow-right'}" class="w-3 h-3"></i>
+                  <span>จาก ${prevPt.isHome ? '🏠 ' : ''}${escapeHtml(prevPt.name || 'ที่พัก')}</span>
                   <span class="seg-est font-medium text-indigo-600">• กำลังคำนวณ...</span>
                 </div>`
               : ''

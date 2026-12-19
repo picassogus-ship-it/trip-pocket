@@ -15,7 +15,12 @@ import {
   testSupabaseConnection,
   testDriveConnection
 } from './cloud.js';
-import { ensureGoogleMapsLoaded } from './maps.js';
+import {
+  ensureGoogleMapsLoaded,
+  parseGoogleMapsLink,
+  parseOrExpandGoogleMapsLink,
+  openMapPicker
+} from './maps.js';
 import {
   compressImageToDataURL,
   generateAvatarPlaceholder,
@@ -55,6 +60,133 @@ export function initSettings(callbacks) {
     }
   });
 
+  // Home Location Google Maps link auto-parse & Map Picker
+  const homeAddrInput = document.getElementById('settings-home-address');
+  let homeAddrTimer = null;
+  let homeAddrSeq = 0;
+
+  const analyzeHomeLocationInput = async (expandRemote = false) => {
+    const val = homeAddrInput?.value.trim() || '';
+    const latEl = document.getElementById('settings-home-lat');
+    const lngEl = document.getElementById('settings-home-lng');
+    const urlEl = document.getElementById('settings-home-map-url');
+    const labelEl = document.getElementById('settings-home-label');
+    const useOriginEl = document.getElementById('settings-home-use-origin');
+    const statusEl = document.getElementById('settings-home-coord-status');
+    if (!statusEl) return;
+
+    if (!val) {
+      if (latEl) latEl.value = '';
+      if (lngEl) lngEl.value = '';
+      if (urlEl) urlEl.value = '';
+      statusEl.innerHTML = `<span class="text-slate-400">วางลิ้งก์ Google Maps หรือกด "ค้นหาบนแผนที่" เพื่อผูกพิกัดจุดเริ่มต้น</span>`;
+      if (expandRemote) {
+        await persistHomeLocationFromDOM(false);
+      }
+      return;
+    }
+
+    const seq = ++homeAddrSeq;
+    let parsed = parseGoogleMapsLink(val);
+
+    const needsRemote =
+      parsed.isShortLink || (parsed.isGoogleMapsLink && (parsed.lat === null || !parsed.placeHint));
+
+    if (needsRemote && expandRemote) {
+      statusEl.innerHTML = `<span class="text-sky-600">⏳ กำลังดึงพิกัดที่อยู่จาก Google Maps...</span>`;
+      parsed = await parseOrExpandGoogleMapsLink(val);
+      if (seq !== homeAddrSeq) return;
+    } else if (needsRemote && !expandRemote) {
+      statusEl.innerHTML = `<span class="text-sky-600">⏳ กำลังอ่านลิ้งก์ Google Maps...</span>`;
+      return;
+    }
+
+    if (parsed.isGoogleMapsLink && urlEl) {
+      urlEl.value = val;
+    } else if (!parsed.isGoogleMapsLink && urlEl) {
+      urlEl.value = '';
+    }
+
+    if (parsed.lat !== null && parsed.lng !== null) {
+      if (latEl) latEl.value = parsed.lat;
+      if (lngEl) lngEl.value = parsed.lng;
+      if (labelEl && !labelEl.value.trim()) {
+        labelEl.value = parsed.placeHint || 'บ้าน';
+      }
+      if (useOriginEl && !state.user?.homeLocation) {
+        useOriginEl.checked = true;
+      }
+      statusEl.innerHTML = `<span class="text-emerald-600 font-medium">✓ ผูกพิกัดจุดเริ่มต้นแล้ว (${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)})${parsed.placeHint ? ` • ${parsed.placeHint}` : ''}</span>`;
+      if (expandRemote) {
+        await persistHomeLocationFromDOM(false);
+      }
+    } else {
+      if (latEl) latEl.value = '';
+      if (lngEl) lngEl.value = '';
+      // Plain text address (still usable for Google Maps directions!)
+      statusEl.innerHTML = `<span class="text-slate-500">ใช้ที่อยู่ข้อความสำหรับนำทางแล้ว • กดปุ่ม "ค้นหาบนแผนที่" หากต้องการปักหมุดพิกัดเพื่อคำนวณระยะทางแม่นยำ</span>`;
+      if (expandRemote) {
+        await persistHomeLocationFromDOM(false);
+      }
+    }
+  };
+
+  homeAddrInput?.addEventListener('input', () => {
+    analyzeHomeLocationInput(false);
+    clearTimeout(homeAddrTimer);
+    homeAddrTimer = setTimeout(() => analyzeHomeLocationInput(true), 320);
+  });
+  homeAddrInput?.addEventListener('change', () => analyzeHomeLocationInput(true));
+  homeAddrInput?.addEventListener('blur', () => analyzeHomeLocationInput(true));
+  document.getElementById('settings-home-label')?.addEventListener('change', () => {
+    persistHomeLocationFromDOM(false);
+  });
+
+  document.getElementById('settings-home-pick-map-btn')?.addEventListener('click', () => {
+    const latEl = document.getElementById('settings-home-lat');
+    const lngEl = document.getElementById('settings-home-lng');
+    const urlEl = document.getElementById('settings-home-map-url');
+    const labelEl = document.getElementById('settings-home-label');
+    const useOriginEl = document.getElementById('settings-home-use-origin');
+    const statusEl = document.getElementById('settings-home-coord-status');
+
+    openMapPicker({
+      lat: latEl?.value ? parseFloat(latEl.value) : null,
+      lng: lngEl?.value ? parseFloat(lngEl.value) : null,
+      initialQuery: homeAddrInput?.value.startsWith('http') ? '' : (homeAddrInput?.value.trim() || ''),
+      title: 'ตั้งค่าพิกัดบ้าน / จุดเริ่มต้นการเดินทาง',
+      onConfirm: async ({ lat, lng, mapUrl, placeName }) => {
+        if (latEl) latEl.value = lat;
+        if (lngEl) lngEl.value = lng;
+        if (urlEl && mapUrl) urlEl.value = mapUrl;
+        if (homeAddrInput) {
+          homeAddrInput.value = placeName || mapUrl || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        }
+        if (labelEl && !labelEl.value.trim()) {
+          labelEl.value = 'บ้าน';
+        }
+        if (useOriginEl && !state.user?.homeLocation) {
+          useOriginEl.checked = true;
+        }
+        if (statusEl) {
+          statusEl.innerHTML = `<span class="text-emerald-600 font-medium">✓ ปักหมุดที่อยู่เริ่มต้นแล้ว (${lat.toFixed(4)}, ${lng.toFixed(4)})</span>`;
+        }
+        await persistHomeLocationFromDOM(false);
+      }
+    });
+  });
+
+  // Instant save when user toggles the "ใช้ที่อยู่นี้เป็นจุดเริ่มต้นการเดินทางเสมอ" checkbox
+  document.getElementById('settings-home-use-origin')?.addEventListener('change', async (e) => {
+    await persistHomeLocationFromDOM(false);
+    showToast(
+      e.target.checked
+        ? 'ตั้งที่อยู่บ้านเป็นจุดเริ่มต้นวันแรกของทุกทริปแล้ว!'
+        : 'ปิดการใช้ที่อยู่บ้านเป็นจุดเริ่มต้นแล้ว',
+      'success'
+    );
+  });
+
   // Save profile form
   document.getElementById('settings-profile-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -65,11 +197,16 @@ export function initSettings(callbacks) {
       return;
     }
     try {
-      await updateUserProfile({ name, newPassword: newPassword || undefined });
+      const homeLocation = await readHomeLocationFromDOM();
+      await updateUserProfile({
+        name,
+        newPassword: newPassword || undefined,
+        homeLocation
+      });
       document.getElementById('settings-new-password').value = '';
       renderSettings();
       settingsCallbacks.onProfileChanged();
-      alertSuccess('บันทึกข้อมูลโปรไฟล์แล้ว');
+      alertSuccess('บันทึกข้อมูลโปรไฟล์และจุดเริ่มต้นแล้ว');
     } catch (err) {
       alertError('บันทึกไม่สำเร็จ', err.message);
     }
@@ -205,12 +342,76 @@ export function initSettings(callbacks) {
   });
 }
 
+async function readHomeLocationFromDOM() {
+  const label = (document.getElementById('settings-home-label')?.value || '').trim() || 'บ้าน';
+  const address = (document.getElementById('settings-home-address')?.value || '').trim();
+  let mapUrl = (document.getElementById('settings-home-map-url')?.value || '').trim();
+  const latStr = document.getElementById('settings-home-lat')?.value || '';
+  const lngStr = document.getElementById('settings-home-lng')?.value || '';
+  const useAsStartOrigin = Boolean(document.getElementById('settings-home-use-origin')?.checked);
+
+  let lat = latStr !== '' ? parseFloat(latStr) : null;
+  let lng = lngStr !== '' ? parseFloat(lngStr) : null;
+
+  // If user pasted a Google Maps link and immediately hit Save before debounce finished, resolve it right now!
+  if (lat === null && address && /https?:\/\/|maps\.app\.goo\.gl|goo\.gl\/maps/i.test(address)) {
+    const parsed = await parseOrExpandGoogleMapsLink(address);
+    if (parsed.lat !== null && parsed.lng !== null) {
+      lat = parsed.lat;
+      lng = parsed.lng;
+    }
+    mapUrl = address;
+  }
+
+  return {
+    label,
+    address,
+    mapUrl,
+    lat: lat != null && !isNaN(lat) ? lat : null,
+    lng: lng != null && !isNaN(lng) ? lng : null,
+    useAsStartOrigin
+  };
+}
+
+async function persistHomeLocationFromDOM(notify = false) {
+  if (!state.user) return;
+  const homeLocation = await readHomeLocationFromDOM();
+  await updateUserProfile({ homeLocation });
+  settingsCallbacks.onProfileChanged();
+  if (notify) showToast('อัปเดตจุดเริ่มต้นการเดินทางแล้ว');
+}
+
 export function renderSettings() {
   if (!state.user) return;
   const img = document.getElementById('settings-avatar-img');
   if (img) img.src = state.user.avatar || generateAvatarPlaceholder(state.user.name);
   document.getElementById('settings-name').value = state.user.name || '';
   document.getElementById('settings-phone').value = state.user.phone || '';
+
+  const home = state.user.homeLocation || null;
+  const homeLabelEl = document.getElementById('settings-home-label');
+  const homeAddrEl = document.getElementById('settings-home-address');
+  const homeLatEl = document.getElementById('settings-home-lat');
+  const homeLngEl = document.getElementById('settings-home-lng');
+  const homeUrlEl = document.getElementById('settings-home-map-url');
+  const homeUseEl = document.getElementById('settings-home-use-origin');
+  const homeStatusEl = document.getElementById('settings-home-coord-status');
+
+  if (homeLabelEl) homeLabelEl.value = home?.label || 'บ้าน';
+  if (homeAddrEl) homeAddrEl.value = home?.address || home?.mapUrl || '';
+  if (homeLatEl) homeLatEl.value = home?.lat ?? '';
+  if (homeLngEl) homeLngEl.value = home?.lng ?? '';
+  if (homeUrlEl) homeUrlEl.value = home?.mapUrl || '';
+  if (homeUseEl) homeUseEl.checked = Boolean(home?.useAsStartOrigin);
+  if (homeStatusEl) {
+    if (home?.lat != null && home?.lng != null) {
+      homeStatusEl.innerHTML = `<span class="text-emerald-600 font-medium">✓ ผูกพิกัดจุดเริ่มต้นแล้ว (${Number(home.lat).toFixed(4)}, ${Number(home.lng).toFixed(4)})${home.useAsStartOrigin ? ' • เปิดใช้เป็นจุดเริ่มต้นวันแรกอยู่' : ''}</span>`;
+    } else if (home?.address) {
+      homeStatusEl.innerHTML = `<span class="text-slate-500">บันทึกที่อยู่ข้อความไว้แล้ว${home.useAsStartOrigin ? ' • เปิดใช้เป็นจุดเริ่มต้นวันแรกอยู่' : ''}</span>`;
+    } else {
+      homeStatusEl.innerHTML = `<span class="text-slate-400">วางลิ้งก์ Google Maps หรือกด "ค้นหาบนแผนที่" เพื่อผูกพิกัดจุดเริ่มต้น</span>`;
+    }
+  }
 
   const cfg = getCloudConfig();
   document.getElementById('cfg-supabase-url').value = cfg.supabaseUrl || '';
