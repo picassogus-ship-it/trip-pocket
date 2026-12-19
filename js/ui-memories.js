@@ -101,28 +101,60 @@ export function initMemories(callbacks) {
   // Update automatic Google Drive folder path preview as date changes
   document.getElementById('mem-date')?.addEventListener('input', updateDriveFolderPreview);
 
-  // Google Maps link auto-parse inside Memory modal (supports short links too)
+  // Google Maps link auto-parse inside Memory modal (debounced on input for iOS Safari paste + auto-fills place name!)
   const memMapInput = document.getElementById('mem-map-url');
+  let memMapTimer = null;
+  let memMapSeq = 0;
+
   const parseMemMap = async (expandRemote = false) => {
     const val = memMapInput?.value.trim() || '';
+    const labelEl = document.getElementById('mem-coord-label');
+    const placeEl = document.getElementById('mem-place');
     if (!val) return;
-    const parsed = expandRemote ? await parseOrExpandGoogleMapsLink(val) : parseGoogleMapsLink(val);
+
+    const seq = ++memMapSeq;
+    let parsed = parseGoogleMapsLink(val);
+    if (parsed.placeHint && placeEl) {
+      placeEl.value = parsed.placeHint;
+    }
+
+    const needsRemote =
+      parsed.isShortLink || (parsed.isGoogleMapsLink && (parsed.lat === null || !parsed.placeHint));
+
+    if (needsRemote && expandRemote) {
+      if (labelEl) labelEl.textContent = '⏳ กำลังดึงชื่อสถานที่และพิกัดจาก Google Maps...';
+      parsed = await parseOrExpandGoogleMapsLink(val);
+      if (seq !== memMapSeq) return;
+    } else if (needsRemote && !expandRemote) {
+      if (labelEl) labelEl.textContent = '⏳ กำลังอ่านลิ้งก์ Google Maps...';
+      return;
+    }
+
+    if (parsed.placeHint && placeEl) {
+      placeEl.value = parsed.placeHint;
+    }
+
     if (parsed.lat != null && parsed.lng != null) {
       document.getElementById('mem-lat').value = parsed.lat;
       document.getElementById('mem-lng').value = parsed.lng;
-      const placeEl = document.getElementById('mem-place');
-      if (parsed.placeHint && placeEl) {
-        placeEl.value = parsed.placeHint;
+      if (labelEl) {
+        labelEl.textContent =
+          `✓ พิกัด: ${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)}${parsed.placeHint ? ` • กรอกชื่อ "${parsed.placeHint}" ให้อัตโนมัติแล้ว` : ''}`;
       }
-      document.getElementById('mem-coord-label').textContent =
-        `✓ พิกัด: ${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)}${parsed.placeHint ? ` • ใส่ชื่อ "${parsed.placeHint}" ให้อัตโนมัติ` : ''}`;
+    } else if (labelEl) {
+      labelEl.textContent = 'ยังไม่พบพิกัดจากลิ้งก์นี้ — กดปุ่ม "ค้นหาบนแผนที่" เพื่อเลือกจุดบน Google Map ได้เลยครับ';
     }
   };
-  memMapInput?.addEventListener('input', () => parseMemMap(false));
-  memMapInput?.addEventListener('blur', () => parseMemMap(true));
-  memMapInput?.addEventListener('paste', () => setTimeout(() => parseMemMap(true), 80));
 
-  // Map picker button for memory
+  memMapInput?.addEventListener('input', () => {
+    parseMemMap(false);
+    clearTimeout(memMapTimer);
+    memMapTimer = setTimeout(() => parseMemMap(true), 320);
+  });
+  memMapInput?.addEventListener('change', () => parseMemMap(true));
+  memMapInput?.addEventListener('blur', () => parseMemMap(true));
+
+  // In-App "ค้นหาบนแผนที่" button for memory
   document.getElementById('mem-pick-map-btn')?.addEventListener('click', () => {
     const latEl = document.getElementById('mem-lat');
     const lngEl = document.getElementById('mem-lng');
@@ -132,14 +164,14 @@ export function initMemories(callbacks) {
       lat: latEl.value ? parseFloat(latEl.value) : null,
       lng: lngEl.value ? parseFloat(lngEl.value) : null,
       initialQuery: [placeEl?.value.trim(), loc.province].filter(Boolean).join(' '),
-      title: 'ค้นหาและปักหมุดสถานที่ความทรงจำ (Google Maps)',
-      onConfirm: ({ lat, lng, mapUrl, placeName, fromLink }) => {
+      title: 'ค้นหาบนแผนที่ (Google Maps)',
+      onConfirm: ({ lat, lng, mapUrl, placeName }) => {
         latEl.value = lat;
         lngEl.value = lng;
         if (mapUrl && memMapInput) memMapInput.value = mapUrl;
-        if (placeName && placeEl && (fromLink || !placeEl.value.trim())) placeEl.value = placeName;
+        if (placeName && placeEl) placeEl.value = placeName;
         document.getElementById('mem-coord-label').textContent =
-          `✓ ปักหมุดแล้ว: ${lat.toFixed(4)}, ${lng.toFixed(4)}${placeName ? ` • ใส่ชื่อ "${placeName}" ให้อัตโนมัติ` : ''}`;
+          `✓ เลือกบนแผนที่แล้ว: ${lat.toFixed(4)}, ${lng.toFixed(4)}${placeName ? ` • กรอกชื่อ "${placeName}" ให้อัตโนมัติ` : ''}`;
       }
     });
   });

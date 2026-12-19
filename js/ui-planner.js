@@ -108,24 +108,18 @@ export function initPlanner(callbacks) {
   // 1-Click Route Optimizer Toggle (Nearest -> Farthest <-> Restore Original)
   document.getElementById('planner-optimize-route-btn')?.addEventListener('click', handleToggleOptimizeRoute);
 
-  // Live Google Maps link analyzer on Stop input
+  // Live Google Maps link analyzer on Stop input (debounced on input so iOS Safari keyboard paste resolves immediately!)
   const stopMapInput = document.getElementById('stop-map-url');
-  stopMapInput?.addEventListener('input', () => analyzeStopLinkUI(false));
-  stopMapInput?.addEventListener('blur', () => analyzeStopLinkUI(true));
-  stopMapInput?.addEventListener('paste', () => setTimeout(() => analyzeStopLinkUI(true), 80));
-
-  // Direct "Open Google Maps Search" button next to Stop Name/Map
-  document.getElementById('stop-open-gmaps-btn')?.addEventListener('click', () => {
-    const name = document.getElementById('stop-name')?.value.trim() || '';
-    const loc = stopLocationApi ? stopLocationApi.getValues() : { country: '', province: '' };
-    const query = [name, loc.province, loc.country].filter(Boolean).join(' ');
-    const url = query
-      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
-      : 'https://www.google.com/maps';
-    window.open(url, '_blank', 'noopener');
+  let stopLinkTimer = null;
+  stopMapInput?.addEventListener('input', () => {
+    analyzeStopLinkUI(false);
+    clearTimeout(stopLinkTimer);
+    stopLinkTimer = setTimeout(() => analyzeStopLinkUI(true), 320);
   });
+  stopMapInput?.addEventListener('change', () => analyzeStopLinkUI(true));
+  stopMapInput?.addEventListener('blur', () => analyzeStopLinkUI(true));
 
-  // Pin picker for stop (Google Maps style + search + link paste)
+  // In-App "ค้นหาบนแผนที่" button for Stop
   document.getElementById('stop-pick-map-btn')?.addEventListener('click', () => {
     const latEl = document.getElementById('stop-lat');
     const lngEl = document.getElementById('stop-lng');
@@ -136,17 +130,17 @@ export function initPlanner(callbacks) {
       lat: latEl.value ? parseFloat(latEl.value) : null,
       lng: lngEl.value ? parseFloat(lngEl.value) : null,
       initialQuery,
-      title: 'ค้นหาและปักหมุดสถานที่ (Google Maps)',
-      onConfirm: ({ lat, lng, mapUrl, placeName, fromLink }) => {
+      title: 'ค้นหาบนแผนที่ (Google Maps)',
+      onConfirm: ({ lat, lng, mapUrl, placeName }) => {
         latEl.value = lat;
         lngEl.value = lng;
         if (mapUrl) stopMapInput.value = mapUrl;
-        if (placeName && (fromLink || !nameEl.value.trim())) {
+        if (placeName) {
           nameEl.value = placeName;
         }
         const badge = document.getElementById('stop-coord-status');
         if (badge) {
-          badge.innerHTML = `<span class="text-emerald-600 font-medium">✓ ปักหมุดแล้ว (${lat.toFixed(4)}, ${lng.toFixed(4)})${placeName ? ` • ใส่ชื่อ "${placeName}" ให้อัตโนมัติ` : ''}</span>`;
+          badge.innerHTML = `<span class="text-emerald-600 font-medium">✓ เลือกบนแผนที่แล้ว (${lat.toFixed(4)}, ${lng.toFixed(4)})${placeName ? ` • กรอกชื่อ "${escapeHtml(placeName)}" ให้อัตโนมัติ` : ''}</span>`;
         }
       }
     });
@@ -165,6 +159,8 @@ export function initPlanner(callbacks) {
   });
 }
 
+let stopAnalyzeSeq = 0;
+
 async function analyzeStopLinkUI(allowRemoteResolve) {
   const input = document.getElementById('stop-map-url');
   const latEl = document.getElementById('stop-lat');
@@ -177,28 +173,40 @@ async function analyzeStopLinkUI(allowRemoteResolve) {
   if (!url) {
     latEl.value = '';
     lngEl.value = '';
-    badge.innerHTML = `<span class="text-slate-400">วางลิ้งก์แชร์จาก Google Maps หรือกด "ค้นหา / ปักหมุด" เพื่อคำนวณระยะทางอัตโนมัติ</span>`;
+    badge.innerHTML = `<span class="text-slate-400">วางลิ้งก์ Google Maps เพื่อกรอกชื่อและพิกัดอัตโนมัติ หรือกดปุ่ม "ค้นหาบนแผนที่"</span>`;
     return;
   }
 
+  const seq = ++stopAnalyzeSeq;
   let parsed = parseGoogleMapsLink(url);
 
-  if (parsed.isShortLink && parsed.lat === null && allowRemoteResolve) {
-    badge.innerHTML = `<span class="text-sky-600">กำลังดึงพิกัดจากลิ้งก์แชร์ Google Maps...</span>`;
-    parsed = await parseOrExpandGoogleMapsLink(url);
+  if (parsed.placeHint && nameEl) {
+    nameEl.value = parsed.placeHint;
+  }
+
+  const needsRemote =
+    parsed.isShortLink || (parsed.isGoogleMapsLink && (parsed.lat === null || !parsed.placeHint));
+
+  if (needsRemote && allowRemoteResolve) {
+    badge.innerHTML = `<span class="text-sky-600">⏳ กำลังดึงชื่อสถานที่และพิกัดจาก Google Maps...</span>`;
+    const expanded = await parseOrExpandGoogleMapsLink(url);
+    if (seq !== stopAnalyzeSeq) return;
+    parsed = expanded;
+  } else if (needsRemote && !allowRemoteResolve) {
+    badge.innerHTML = `<span class="text-sky-600">⏳ กำลังอ่านลิ้งก์ Google Maps...</span>`;
+    return;
+  }
+
+  if (parsed.placeHint && nameEl) {
+    nameEl.value = parsed.placeHint;
   }
 
   if (parsed.lat !== null && parsed.lng !== null) {
     latEl.value = parsed.lat;
     lngEl.value = parsed.lng;
-    if (parsed.placeHint) {
-      nameEl.value = parsed.placeHint;
-    }
-    badge.innerHTML = `<span class="text-emerald-600 font-medium">✓ วิเคราะห์พิกัดสำเร็จ (${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)})${parsed.placeHint ? ` • ใส่ชื่อ "${parsed.placeHint}" ให้อัตโนมัติ` : ''}</span>`;
-  } else if (parsed.isShortLink) {
-    badge.innerHTML = `<span class="text-amber-600">ลิ้งก์แชร์สั้น — กดปุ่ม "ค้นหา / ปักหมุด" เพื่อระบุพิกัดให้คำนวณระยะทางได้แม่นยำ (ปุ่มนำทางยังคงใช้ได้ปกติ)</span>`;
+    badge.innerHTML = `<span class="text-emerald-600 font-medium">✓ พบพิกัด (${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)})${parsed.placeHint ? ` • กรอกชื่อ "${escapeHtml(parsed.placeHint)}" ให้อัตโนมัติแล้ว` : ''}</span>`;
   } else {
-    badge.innerHTML = `<span class="text-slate-500">เก็บลิ้งก์ไว้แล้ว • กดปุ่ม "ค้นหา / ปักหมุด" หากต้องการให้คำนวณระยะทาง</span>`;
+    badge.innerHTML = `<span class="text-amber-600">ยังไม่พบพิกัดจากลิ้งก์นี้ — กดปุ่ม "ค้นหาบนแผนที่" ด้านข้างเพื่อเลือกจุดบน Google Map ได้เลยครับ</span>`;
   }
 }
 
@@ -576,12 +584,12 @@ function renderDraftHotels() {
           </div>
         </div>
         <div class="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
-          <input type="text" data-h-field="mapUrl" value="${escapeHtml(h.mapUrl || '')}" placeholder="วางลิ้งก์แชร์ Google Maps ของโรงแรม" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs">
+          <input type="text" data-h-field="mapUrl" value="${escapeHtml(h.mapUrl || '')}" placeholder="วางลิ้งก์ Google Maps ของโรงแรม (กรอกชื่อและพิกัดอัตโนมัติ)" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs">
           <div class="flex items-center gap-1.5">
-            <button type="button" data-h-pin="${idx}" class="btn-glass px-2.5 py-2 rounded-xl text-xs inline-flex items-center gap-1">
-              <i data-lucide="map-pin" class="w-3.5 h-3.5 text-sky-600"></i> ค้นหา / ปักหมุด
+            <button type="button" data-h-pin="${idx}" class="btn-glass px-3 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5">
+              <i data-lucide="map-pinned" class="w-3.5 h-3.5 text-sky-600"></i> ค้นหาบนแผนที่
             </button>
-            <a href="${escapeHtml(buildGoogleMapsDirectionUrl(null, h))}" target="_blank" rel="noopener" class="btn-emerald px-2.5 py-2 rounded-xl text-xs inline-flex items-center gap-1">
+            <a data-h-nav="${idx}" href="${escapeHtml(buildGoogleMapsDirectionUrl(null, h))}" target="_blank" rel="noopener" class="btn-emerald px-2.5 py-2 rounded-xl text-xs inline-flex items-center gap-1">
               <i data-lucide="navigation" class="w-3.5 h-3.5"></i> นำทาง
             </a>
             <button type="button" data-h-del="${idx}" class="p-2 rounded-xl bg-rose-50 text-rose-500 hover:bg-rose-100">
@@ -590,7 +598,7 @@ function renderDraftHotels() {
           </div>
         </div>
         <div data-h-coord="${idx}" class="text-[11px] ${h.lat != null && h.lng != null ? 'text-emerald-600' : 'text-slate-400'}">
-          ${h.lat != null && h.lng != null ? `✓ พิกัดโรงแรม: ${Number(h.lat).toFixed(4)}, ${Number(h.lng).toFixed(4)} (ใช้เป็นจุดเริ่มเส้นทางอัตโนมัติ)` : 'วางลิ้งก์ Google Maps หรือกด "ค้นหา / ปักหมุด" เพื่อระบุพิกัดโรงแรม'}
+          ${h.lat != null && h.lng != null ? `✓ พิกัดโรงแรม: ${Number(h.lat).toFixed(4)}, ${Number(h.lng).toFixed(4)} (ใช้เป็นจุดเริ่มเส้นทางอัตโนมัติ)` : 'วางลิ้งก์ Google Maps เพื่อกรอกชื่อโรงแรมอัตโนมัติ หรือกดปุ่ม "ค้นหาบนแผนที่"'}
         </div>
       </div>
     `
@@ -599,34 +607,90 @@ function renderDraftHotels() {
 
   container.querySelectorAll('[data-hotel-idx]').forEach((row) => {
     const idx = Number(row.getAttribute('data-hotel-idx'));
+    let hotelUrlTimer = null;
+    let hotelReqSeq = 0;
+
     row.querySelectorAll('[data-h-field]').forEach((inp) => {
       const syncField = async (expandRemote = false) => {
         const field = inp.getAttribute('data-h-field');
+        if (!draftTrip.hotels[idx]) return;
         draftTrip.hotels[idx][field] = inp.value;
-        if (field === 'mapUrl' && inp.value.trim()) {
-          const parsed = expandRemote
-            ? await parseOrExpandGoogleMapsLink(inp.value)
-            : parseGoogleMapsLink(inp.value);
+
+        if (field === 'mapUrl') {
+          const rawVal = inp.value.trim();
+          const coordEl = row.querySelector(`[data-h-coord="${idx}"]`);
+          if (!rawVal) {
+            draftTrip.hotels[idx].lat = null;
+            draftTrip.hotels[idx].lng = null;
+            if (coordEl) {
+              coordEl.className = 'text-[11px] text-slate-400';
+              coordEl.textContent = 'วางลิ้งก์ Google Maps เพื่อกรอกชื่อโรงแรมอัตโนมัติ หรือกดปุ่ม "ค้นหาบนแผนที่"';
+            }
+            updateSaveButtonsSummary();
+            return;
+          }
+
+          const seq = ++hotelReqSeq;
+          let parsed = parseGoogleMapsLink(rawVal);
+
+          if (parsed.placeHint) {
+            draftTrip.hotels[idx].name = parsed.placeHint;
+            const nameInp = row.querySelector('[data-h-field="name"]');
+            if (nameInp) nameInp.value = parsed.placeHint;
+          }
+
+          const needsRemote =
+            parsed.isShortLink || (parsed.isGoogleMapsLink && (parsed.lat === null || !parsed.placeHint));
+
+          if (needsRemote && expandRemote) {
+            if (coordEl) {
+              coordEl.className = 'text-[11px] text-sky-600';
+              coordEl.textContent = '⏳ กำลังดึงชื่อโรงแรมและพิกัดจาก Google Maps...';
+            }
+            parsed = await parseOrExpandGoogleMapsLink(rawVal);
+            if (seq !== hotelReqSeq || !draftTrip.hotels[idx]) return;
+          } else if (needsRemote && !expandRemote) {
+            if (coordEl) {
+              coordEl.className = 'text-[11px] text-sky-600';
+              coordEl.textContent = '⏳ กำลังอ่านลิ้งก์ Google Maps...';
+            }
+            updateSaveButtonsSummary();
+            return;
+          }
+
+          if (parsed.placeHint) {
+            draftTrip.hotels[idx].name = parsed.placeHint;
+            const nameInp = row.querySelector('[data-h-field="name"]');
+            if (nameInp) nameInp.value = parsed.placeHint;
+          }
+
           if (parsed.lat !== null && parsed.lng !== null) {
             draftTrip.hotels[idx].lat = parsed.lat;
             draftTrip.hotels[idx].lng = parsed.lng;
-            if (parsed.placeHint) {
-              draftTrip.hotels[idx].name = parsed.placeHint;
-              const nameInp = row.querySelector('[data-h-field="name"]');
-              if (nameInp) nameInp.value = parsed.placeHint;
-            }
-            const coordEl = row.querySelector(`[data-h-coord="${idx}"]`);
             if (coordEl) {
-              coordEl.className = 'text-[11px] text-emerald-600';
-              coordEl.textContent = `✓ พิกัดโรงแรม: ${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)}${parsed.placeHint ? ` • ใส่ชื่อ "${parsed.placeHint}" ให้อัตโนมัติ` : ' (ใช้เป็นจุดเริ่มเส้นทางอัตโนมัติ)'}`;
+              coordEl.className = 'text-[11px] text-emerald-600 font-medium';
+              coordEl.textContent = `✓ พบพิกัดโรงแรม (${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)})${parsed.placeHint ? ` • กรอกชื่อ "${parsed.placeHint}" ให้อัตโนมัติแล้ว` : ''}`;
             }
+          } else if (coordEl) {
+            coordEl.className = 'text-[11px] text-amber-600';
+            coordEl.textContent = 'ยังไม่พบพิกัดจากลิ้งก์นี้ — กดปุ่ม "ค้นหาบนแผนที่" เพื่อเลือกจุดบน Google Map ได้เลยครับ';
           }
+
+          const navLink = row.querySelector(`[data-h-nav="${idx}"]`);
+          if (navLink) navLink.href = buildGoogleMapsDirectionUrl(null, draftTrip.hotels[idx]);
         }
         updateSaveButtonsSummary();
       };
-      inp.addEventListener('input', () => syncField(false));
+
+      inp.addEventListener('input', () => {
+        syncField(false);
+        if (inp.getAttribute('data-h-field') === 'mapUrl') {
+          clearTimeout(hotelUrlTimer);
+          hotelUrlTimer = setTimeout(() => syncField(true), 320);
+        }
+      });
+      inp.addEventListener('change', () => syncField(true));
       inp.addEventListener('blur', () => syncField(true));
-      inp.addEventListener('paste', () => setTimeout(() => syncField(true), 80));
     });
 
     row.querySelector(`[data-h-pin="${idx}"]`)?.addEventListener('click', () => {
@@ -636,12 +700,12 @@ function renderDraftHotels() {
         lat: h.lat,
         lng: h.lng,
         initialQuery: h.name || '',
-        title: `ค้นหาและปักหมุดโรงแรม: ${h.name || 'ที่พัก'}`,
-        onConfirm: ({ lat, lng, mapUrl, placeName, fromLink }) => {
+        title: `ค้นหาโรงแรมบนแผนที่: ${h.name || 'ที่พัก'}`,
+        onConfirm: ({ lat, lng, mapUrl, placeName }) => {
           h.lat = lat;
           h.lng = lng;
           if (mapUrl) h.mapUrl = mapUrl;
-          if (placeName && (fromLink || !h.name)) h.name = placeName;
+          if (placeName) h.name = placeName;
           renderDraftHotels();
           updateSaveButtonsSummary();
         }
@@ -701,7 +765,7 @@ function resetStopForm(keepLocation = true) {
   document.getElementById('stop-lat').value = '';
   document.getElementById('stop-lng').value = '';
   document.getElementById('stop-coord-status').innerHTML =
-    `<span class="text-slate-400">วางลิ้งก์แชร์จาก Google Maps หรือกด "ค้นหา / ปักหมุด" เพื่อคำนวณระยะทางอัตโนมัติ</span>`;
+    `<span class="text-slate-400">วางลิ้งก์ Google Maps เพื่อกรอกชื่อและพิกัดอัตโนมัติ หรือกดปุ่ม "ค้นหาบนแผนที่"</span>`;
   if (!keepLocation && stopLocationApi) {
     stopLocationApi.setValues('ไทย', '');
   }

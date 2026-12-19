@@ -537,21 +537,16 @@
                 </div>
 
                 <div class="space-y-1.5">
-                  <label class="block text-[11px] font-medium text-slate-600">ลิ้งก์สถานที่ (Google Maps) — วางลิ้งก์แชร์หรือกดค้นหาจาก Google Maps ได้เลย</label>
+                  <label class="block text-[11px] font-medium text-slate-600">ลิ้งก์สถานที่ (Google Maps) — วางลิ้งก์เพื่อกรอกชื่ออัตโนมัติ หรือกด "ค้นหาบนแผนที่"</label>
                   <div class="flex flex-col sm:flex-row gap-2">
                     <input type="text" id="stop-map-url" placeholder="วางลิ้งก์แชร์จาก Google Maps (maps.app.goo.gl หรือ google.com/maps)" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
-                    <div class="flex gap-1.5 shrink-0">
-                      <button type="button" id="stop-open-gmaps-btn" title="เปิดค้นหาชื่อนี้บน Google Maps โดยตรง" class="btn-emerald px-3 py-2 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1">
-                        <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Google Maps
-                      </button>
-                      <button type="button" id="stop-pick-map-btn" class="btn-glass px-3 py-2 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1">
-                        <i data-lucide="map-pin" class="w-3.5 h-3.5 text-sky-600"></i> ค้นหา / ปักหมุด
-                      </button>
-                    </div>
+                    <button type="button" id="stop-pick-map-btn" class="btn-emerald px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0">
+                      <i data-lucide="map-pinned" class="w-3.5 h-3.5"></i> ค้นหาบนแผนที่
+                    </button>
                   </div>
                   <input type="hidden" id="stop-lat" />
                   <input type="hidden" id="stop-lng" />
-                  <div id="stop-coord-status" class="text-[11px] text-slate-400">วางลิ้งก์แชร์จาก Google Maps หรือกด "ค้นหา / ปักหมุด" เพื่อคำนวณระยะทางอัตโนมัติ</div>
+                  <div id="stop-coord-status" class="text-[11px] text-slate-400">วางลิ้งก์ Google Maps เพื่อกรอกชื่อและพิกัดอัตโนมัติ หรือกดปุ่ม "ค้นหาบนแผนที่"</div>
                 </div>
 
                 <div class="flex flex-col sm:flex-row gap-2">
@@ -807,6 +802,27 @@
               </button>
             </form>
           </div>
+
+          <!-- Google Maps Platform Key Config -->
+          <div class="lg:col-span-2 glass-card rounded-3xl p-5 sm:p-6 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-semibold text-slate-800 text-base flex items-center gap-2">
+                <i data-lucide="map-pinned" class="w-4 h-4 text-sky-500"></i> 3. เชื่อมต่อ Google Maps ในตัวแอป (สำหรับปุ่ม "ค้นหาบนแผนที่")
+              </h3>
+              <a href="https://mapsplatform.google.com/maps-demo-key?utm_campaign=gmp_git_agentskills_v1" target="_blank" rel="noopener" class="text-xs font-semibold text-sky-600 hover:underline inline-flex items-center gap-1">
+                รับคีย์ทดลองใช้ฟรี (Maps Demo Key — ไม่ต้องใช้บัตรเครดิต) ↗
+              </a>
+            </div>
+            <p class="text-xs text-slate-500 leading-relaxed">
+              สำหรับการวางลิ้งก์แชร์ Google Maps ระบบสามารถดึงชื่อสถานที่และพิกัดให้อัตโนมัติได้ทันทีโดยไม่ต้องใช้คีย์ • หากต้องการเปิดแผนที่ <strong>Google Maps แบบพิมพ์ค้นหาและเลื่อนแผนที่ในแอป Trip Pocket</strong> สามารถนำ Google Maps API Key (หรือ Maps Demo Key ฟรี) มาวางด้านล่าง หรือตั้งค่าใน Vercel Environment Variable ชื่อ <code class="bg-white/80 px-1 rounded">GOOGLE_MAPS_API_KEY</code> ได้ครับ
+            </p>
+            <form id="settings-gmaps-form" class="flex flex-col sm:flex-row gap-2.5">
+              <input type="password" id="cfg-gmaps-key" placeholder="วาง Google Maps API Key / Maps Demo Key (AIza...)" class="glass-input flex-1 px-3.5 py-2 rounded-xl text-xs" />
+              <button type="submit" class="btn-emerald px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0">
+                <i data-lucide="map" class="w-3.5 h-3.5"></i> บันทึก &amp; เปิดใช้ Google Maps
+              </button>
+            </form>
+          </div>
         </div>
       </section>
     </main>
@@ -912,11 +928,11 @@
 
         <!-- Optional Map Pin for World Map -->
         <div class="space-y-1">
-          <label class="block text-xs font-medium text-slate-600">พิกัดบนแผนที่โลก (ไม่บังคับ)</label>
-          <div class="flex gap-2">
-            <input type="text" id="mem-map-url" placeholder="วางลิ้งก์ Google Map เพื่อดึงพิกัดอัตโนมัติ" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
-            <button type="button" id="mem-pick-map-btn" class="btn-glass px-3 py-2 rounded-xl text-xs inline-flex items-center gap-1 shrink-0">
-              <i data-lucide="map-pin" class="w-3.5 h-3.5 text-sky-600"></i> ปักหมุด
+          <label class="block text-xs font-medium text-slate-600">ลิ้งก์ Google Maps / พิกัดบนแผนที่โลก (ไม่บังคับ — วางลิ้งก์เพื่อกรอกชื่อสถานที่อัตโนมัติได้)</label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="text" id="mem-map-url" placeholder="วางลิ้งก์ Google Maps เพื่อดึงชื่อสถานที่และพิกัดอัตโนมัติ" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
+            <button type="button" id="mem-pick-map-btn" class="btn-emerald px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0">
+              <i data-lucide="map-pinned" class="w-3.5 h-3.5"></i> ค้นหาบนแผนที่
             </button>
           </div>
           <input type="hidden" id="mem-lat" />
@@ -987,58 +1003,90 @@
   </div>
 
   <!-- =========================================================
-       MODAL 4: GOOGLE-POWERED INTERACTIVE MAP PICKER
+       MODAL 4: IN-APP GOOGLE MAPS SEARCH & PICKER POPUP ("ค้นหาบนแผนที่")
        ========================================================= -->
   <div id="map-picker-modal" class="fixed inset-0 z-[60] hidden modal-backdrop flex items-center justify-center p-3 sm:p-5">
     <div class="glass-strong rounded-3xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-modal-pop">
+      <!-- Header with explicit X close button -->
       <div class="px-5 py-3.5 border-b border-slate-200/60 flex items-center justify-between gap-2">
-        <h3 id="map-picker-title" class="font-bold text-base text-slate-800 truncate">ค้นหาและปักหมุดสถานที่ (Google Maps)</h3>
-        <button type="button" id="close-map-picker" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+            <i data-lucide="map-pinned" class="w-4 h-4"></i>
+          </span>
+          <h3 id="map-picker-title" class="font-bold text-base text-slate-800 truncate">ค้นหาบนแผนที่ (Google Maps)</h3>
+        </div>
+        <button type="button" id="close-map-picker" aria-label="ปิดหน้าต่างแผนที่" title="ปิดหน้าต่าง" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 flex items-center justify-center shrink-0 transition">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
+
       <div class="p-4 overflow-y-auto space-y-3">
-        <!-- Row 1: Search Box + Open Directly in Google Maps -->
-        <div class="space-y-1.5 relative">
-          <div class="flex flex-wrap gap-2">
-            <input type="text" id="map-picker-search" placeholder="พิมพ์ชื่อสถานที่ เช่น น้ำตกพลิ้ว จันทบุรี, หาดแม่พิมพ์ ระยอง..." class="glass-input flex-1 min-w-[180px] px-3 py-2 rounded-xl text-xs" />
-            <button type="button" id="map-picker-search-btn" class="btn-primary px-3.5 py-2 rounded-xl text-xs font-medium shrink-0">ค้นหา</button>
-            <button type="button" id="map-picker-open-gmaps-btn" class="btn-emerald px-3 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1 shrink-0">
-              <i data-lucide="external-link" class="w-3.5 h-3.5"></i> ค้นหาบน Google Maps
-            </button>
+        <!-- Optional 1-Time Google Maps Demo Key Activation Banner (auto-hidden once key is set) -->
+        <div id="gmap-key-setup-banner" class="hidden p-3 rounded-2xl bg-amber-50/90 border border-amber-200 text-xs space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-1">
+            <span class="font-semibold text-amber-800">🔑 เปิดใช้งานแผนที่ Google Maps แท้ในหน้าต่างนี้</span>
+            <a href="https://mapsplatform.google.com/maps-demo-key?utm_campaign=gmp_git_agentskills_v1" target="_blank" rel="noopener" class="text-sky-600 font-semibold hover:underline">
+              กดรับคีย์ฟรี (Maps Demo Key) ที่นี่ ↗
+            </a>
           </div>
-          <!-- Multi-result search dropdown -->
-          <div id="map-picker-results" class="hidden rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden max-h-48 overflow-y-auto"></div>
+          <div class="flex gap-1.5">
+            <input type="text" id="gmap-inline-key-input" placeholder="วางคีย์ AIza... ที่คัดลอกมาเพื่อเปิด Google Maps ทันที" class="glass-input flex-1 px-2.5 py-1.5 rounded-lg text-xs" />
+            <button type="button" id="gmap-inline-save-key-btn" class="btn-emerald px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0">เปิดใช้ทันที</button>
+          </div>
         </div>
 
-        <!-- Row 2: Direct Google Maps Share Link Paste Box -->
+        <!-- Official Google Places Autocomplete Web Component Slot (shown when Google Maps SDK is active) -->
+        <div id="gmap-autocomplete-slot" class="empty:hidden rounded-xl"></div>
+
+        <!-- Search Input + Results Dropdown -->
+        <div class="space-y-1.5 relative">
+          <div class="flex gap-2">
+            <input type="text" id="map-picker-search" placeholder="พิมพ์ค้นหาชื่อสถานที่ โรงแรม คาเฟ่ แล้วกดค้นหา..." class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
+            <button type="button" id="map-picker-search-btn" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold shrink-0">ค้นหา</button>
+          </div>
+          <div id="map-picker-results" class="hidden rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden max-h-44 overflow-y-auto"></div>
+        </div>
+
+        <!-- Instant Google Maps Link Paste Box -->
         <div class="p-2.5 rounded-2xl bg-sky-50/80 border border-sky-100 space-y-1">
           <div class="flex items-center gap-2">
             <span class="text-[11px] font-semibold text-sky-700 shrink-0">📍 วางลิ้งก์ Google Maps:</span>
-            <input type="text" id="map-picker-gmap-paste" placeholder="ก๊อปลิ้งก์แชร์จากแอป Google Maps มาวางตรงนี้ ปักหมุดทันที!" class="glass-input flex-1 px-2.5 py-1.5 rounded-lg text-xs" />
+            <input type="text" id="map-picker-gmap-paste" placeholder="วางลิ้งก์แชร์จาก Google Maps เพื่อปักหมุดและกรอกชื่ออัตโนมัติ" class="glass-input flex-1 px-2.5 py-1.5 rounded-lg text-xs" />
           </div>
           <div id="map-picker-paste-status" class="text-[11px]"></div>
         </div>
 
-        <!-- Row 3: Map Layer Switcher -->
-        <div class="flex items-center justify-between gap-2">
-          <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100/80">
-            <button type="button" data-map-layer="google" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-sky-500 text-white transition">แผนที่ Google</button>
-            <button type="button" data-map-layer="satellite" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white/80 text-slate-600 transition">ดาวเทียม</button>
-            <button type="button" data-map-layer="osm" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white/80 text-slate-600 transition">OSM</button>
+        <!-- Interactive Map Area (Official Google Maps JS SDK + Fallback OSM) -->
+        <div class="relative">
+          <div id="gmap-sdk-wrapper" class="hidden">
+            <div id="gmap-picker-canvas" class="w-full h-72 sm:h-80 rounded-2xl border border-white shadow-inner overflow-hidden" style="min-height: 290px;"></div>
           </div>
-          <span id="map-picker-coords-label" class="font-mono text-xs text-sky-700 font-medium">-</span>
+          <div id="osm-fallback-wrapper" class="hidden">
+            <div id="leaflet-picker-canvas" class="w-full h-72 sm:h-80 rounded-2xl border border-white shadow-inner overflow-hidden" style="min-height: 290px;"></div>
+          </div>
+          <button type="button" id="map-picker-pin-center-btn" class="absolute bottom-3 left-3 z-20 px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-700 border border-slate-200 shadow-md text-[11px] font-medium inline-flex items-center gap-1 transition">
+            <i data-lucide="crosshair" class="w-3.5 h-3.5 text-sky-600"></i> ปักหมุดตรงกลางแผนที่
+          </button>
         </div>
 
-        <!-- Interactive Map Canvas -->
-        <div id="leaflet-picker-canvas" class="w-full h-64 sm:h-72 rounded-2xl border border-white shadow-inner"></div>
-
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <span class="text-[11px] text-slate-500">คลิกหรือลากหมุดบนแผนที่ หรือวางลิ้งก์แชร์ Google Maps ด้านบน</span>
-          <div class="flex gap-2">
-            <button type="button" id="cancel-map-picker" class="btn-glass px-4 py-2 rounded-xl text-xs font-medium">ยกเลิก</button>
-            <button type="button" id="confirm-map-picker" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold">ใช้พิกัดนี้</button>
+        <!-- Selected Place Name & Coordinates Confirmation Bar -->
+        <div class="p-3 rounded-2xl bg-white/80 border border-slate-200/70 space-y-2">
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+            <label class="text-xs font-semibold text-slate-700 shrink-0">ชื่อสถานที่ที่เลือก:</label>
+            <input type="text" id="map-picker-selected-name" placeholder="ชื่อสถานที่จะถูกกรอกอัตโนมัติเมื่อเลือกจากแผนที่หรือวางลิ้งก์" class="glass-input flex-1 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-800" />
           </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span class="text-slate-500">แตะเลือกไอคอนสถานที่บนแผนที่ เลื่อนลากหมุด หรือพิมพ์ค้นหาด้านบนได้เลย</span>
+            <span id="map-picker-coords-label" class="font-mono text-sky-700 font-medium">-</span>
+          </div>
+        </div>
+
+        <!-- Footer Action Buttons -->
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" id="cancel-map-picker" class="btn-glass px-4 py-2.5 rounded-xl text-xs font-medium">ปิด</button>
+          <button type="button" id="confirm-map-picker" class="btn-primary px-5 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5">
+            <i data-lucide="check" class="w-4 h-4"></i> เลือกสถานที่นี้
+          </button>
         </div>
       </div>
     </div>

@@ -9,11 +9,14 @@ const DEFAULT_CONFIG = {
   supabaseKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpybnBzcXVvaWFzcXduYnFjZHhjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5OTk0NDAsImV4cCI6MjExMjU3NTQ0MH0.FgYNtPS6yu3olXUsO_ioIVOyJjl6roySQAnrMknxvMo',
   driveScriptUrl: 'https://script.google.com/macros/s/AKfycbzjnMqasE9uNsQ8BtgDzQXnbH-kUuqdBlfm9GXRP4QrN4xrTk3QY54p7dmArCUe5FviTA/exec',
   driveRootFolder: 'Trip Pocket',
-  driveStartYear: 2026
+  driveStartYear: 2026,
+  googleMapsApiKey: ''
 };
 
 let supabaseClient = null;
 let lastSupabaseKeySig = '';
+let runtimeEnvMapsKey = null;
+let runtimeMapsConfigFetched = false;
 
 export function getCloudConfig() {
   try {
@@ -25,11 +28,32 @@ export function getCloudConfig() {
       supabaseKey: saved.supabaseKey || DEFAULT_CONFIG.supabaseKey,
       driveScriptUrl: saved.driveScriptUrl || DEFAULT_CONFIG.driveScriptUrl,
       driveRootFolder: saved.driveRootFolder || DEFAULT_CONFIG.driveRootFolder,
-      driveStartYear: saved.driveStartYear || DEFAULT_CONFIG.driveStartYear
+      driveStartYear: saved.driveStartYear || DEFAULT_CONFIG.driveStartYear,
+      googleMapsApiKey: saved.googleMapsApiKey || runtimeEnvMapsKey || DEFAULT_CONFIG.googleMapsApiKey
     };
   } catch (_) {
-    return { ...DEFAULT_CONFIG };
+    return { ...DEFAULT_CONFIG, googleMapsApiKey: runtimeEnvMapsKey || '' };
   }
+}
+
+export async function ensureRuntimeMapsConfig() {
+  const localKey = getCloudConfig().googleMapsApiKey;
+  if (localKey) return localKey;
+  if (runtimeMapsConfigFetched) return runtimeEnvMapsKey || '';
+  runtimeMapsConfigFetched = true;
+  try {
+    const resp = await fetch('/api/maps-config');
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data && data.googleMapsApiKey) {
+        runtimeEnvMapsKey = String(data.googleMapsApiKey).trim();
+        return runtimeEnvMapsKey;
+      }
+    }
+  } catch (_) {
+    // Running locally without Vercel serverless endpoint
+  }
+  return '';
 }
 
 export function saveCloudConfig(partial) {
@@ -232,24 +256,59 @@ export async function uploadFileToGoogleDrive(file, meta) {
   return data;
 }
 
-export async function resolveShortMapLinkViaScript(shortUrl) {
+export async function resolveMapLinkRemote(rawUrl) {
   const cfg = getCloudConfig();
-  if (!cfg.driveScriptUrl) return null;
+  const apiKey = cfg.googleMapsApiKey || (await ensureRuntimeMapsConfig()) || '';
+
+  // Primary: Vercel Serverless Function (/api/resolve-map) — fast, handles multi-hop + og:title/og:image + Places API
   try {
-    const resp = await fetch(cfg.driveScriptUrl.trim(), {
+    const resp = await fetch('/api/resolve-map', {
       method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'resolveMapLink',
-        url: shortUrl
-      })
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: rawUrl, apiKey })
     });
-    const data = await resp.json();
-    if (data && data.ok && data.expandedUrl) {
-      return data.expandedUrl;
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data && data.ok) {
+        return {
+          expandedUrl: data.expandedUrl || rawUrl,
+          lat: data.lat ?? null,
+          lng: data.lng ?? null,
+          placeName: data.placeName || ''
+        };
+      }
     }
   } catch (_) {
-    // Ignore if unavailable
+    // Fallback to Google Apps Script when running on local python server
   }
+
+  // Fallback: Google Apps Script Web App
+  if (cfg.driveScriptUrl) {
+    try {
+      const resp = await fetch(cfg.driveScriptUrl.trim(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'resolveMapLink',
+          url: rawUrl
+        })
+      });
+      const data = await resp.json();
+      if (data && data.ok) {
+        return {
+          expandedUrl: data.expandedUrl || rawUrl,
+          lat: data.lat ?? null,
+          lng: data.lng ?? null,
+          placeName: data.placeName || ''
+        };
+      }
+    } catch (_) {}
+  }
+
   return null;
+}
+
+export async function resolveShortMapLinkViaScript(shortUrl) {
+  const res = await resolveMapLinkRemote(shortUrl);
+  return res?.expandedUrl || null;
 }

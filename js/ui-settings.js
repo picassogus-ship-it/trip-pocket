@@ -15,6 +15,7 @@ import {
   testSupabaseConnection,
   testDriveConnection
 } from './cloud.js';
+import { ensureGoogleMapsLoaded } from './maps.js';
 import {
   compressImageToDataURL,
   generateAvatarPlaceholder,
@@ -138,6 +139,25 @@ export function initSettings(callbacks) {
     }
   });
 
+  // Save & Test Google Maps API Key
+  document.getElementById('settings-gmaps-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const googleMapsApiKey = document.getElementById('cfg-gmaps-key')?.value.trim() || '';
+    saveCloudConfig({ googleMapsApiKey });
+    if (!googleMapsApiKey) {
+      showToast('ล้างคีย์ Google Maps แล้ว (ใช้แผนที่สำรองแทน)', 'info');
+      return;
+    }
+    showLoading('กำลังทดสอบโหลด Google Maps...', 'ตรวจสอบการใช้งาน Maps JavaScript API');
+    const ok = await ensureGoogleMapsLoaded(googleMapsApiKey);
+    closeLoading();
+    if (ok) {
+      alertSuccess('เปิดใช้งาน Google Maps สำเร็จ!', 'ปุ่ม "ค้นหาบนแผนที่" พร้อมใช้งานแผนที่ Google Maps ในตัวแอปแล้วครับ');
+    } else {
+      alertError('โหลด Google Maps ไม่สำเร็จ', 'กรุณาตรวจสอบว่าคัดลอก API Key / Maps Demo Key มาครบถ้วน');
+    }
+  });
+
   // Export JSON
   document.getElementById('settings-export-btn')?.addEventListener('click', () => {
     const json = exportBackupJSON();
@@ -198,6 +218,8 @@ export function renderSettings() {
   document.getElementById('cfg-drive-url').value = cfg.driveScriptUrl || '';
   document.getElementById('cfg-drive-folder').value = cfg.driveRootFolder || 'Trip Pocket';
   document.getElementById('cfg-drive-year').value = cfg.driveStartYear || 2026;
+  const gmapsInput = document.getElementById('cfg-gmaps-key');
+  if (gmapsInput) gmapsInput.value = cfg.googleMapsApiKey || '';
 
   renderCloudBadges();
   refreshIcons();
