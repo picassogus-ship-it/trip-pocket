@@ -234,14 +234,14 @@ function renderUpcomingTripCard() {
   const trip = getUpcomingTrip();
   if (!trip) {
     container.innerHTML = `
-      <div class="glass-card rounded-3xl p-6 md:p-8 text-center">
-        <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-sky-100/80 text-sky-500 flex items-center justify-center">
+      <div class="hero-spotlight rounded-[2rem] p-7 md:p-9 text-center flex flex-col items-center justify-center min-h-[240px]">
+        <div class="w-14 h-14 mb-3 rounded-2xl bg-white/90 text-slate-700 shadow-sm border border-white flex items-center justify-center">
           <i data-lucide="compass" class="w-7 h-7"></i>
         </div>
-        <h3 class="text-base font-semibold text-slate-700">ยังไม่มีทริปที่กำลังจะถึง</h3>
-        <p class="text-sm text-slate-500 mt-1 mb-4">เริ่มวางแผนทริปต่อไปของคุณ พร้อมระบบคำนวณเส้นทางและนำทาง Google Map</p>
-        <button type="button" id="dash-create-first-trip" class="btn-primary px-5 py-2.5 rounded-xl text-sm font-medium inline-flex items-center gap-2">
-          <i data-lucide="plus-circle" class="w-4 h-4"></i> สร้างแพลนทริปแรก
+        <h3 class="text-lg font-semibold text-[#1d1d1f]">ยังไม่มีทริปที่กำลังจะถึง</h3>
+        <p class="text-sm text-[#6e6e73] mt-1 mb-5 max-w-md">เริ่มวางแผนทริปต่อไปของคุณ พร้อมระบบคำนวณระยะทาง จัดเรียงเส้นทางอัตโนมัติ และนำทาง Google Maps</p>
+        <button type="button" id="dash-create-first-trip" class="btn-apple-dark px-6 py-2.5 rounded-full text-sm font-medium inline-flex items-center gap-2">
+          <i data-lucide="plus" class="w-4 h-4"></i> สร้างแพลนทริปแรก
         </button>
       </div>
     `;
@@ -253,95 +253,117 @@ function renderUpcomingTripCard() {
 
   const diff = daysUntil(trip.startDate);
   let badgeText = 'กำลังวางแผน';
-  let badgeClass = 'bg-sky-100 text-sky-700';
+  let badgeDot = 'bg-sky-500';
   if (diff !== null) {
     if (diff > 0) {
       badgeText = `อีก ${diff} วันเดินทาง`;
-      badgeClass = 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white shadow-sm';
+      badgeDot = 'bg-amber-500';
     } else if (diff === 0) {
       badgeText = 'ออกเดินทางวันนี้!';
-      badgeClass = 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm';
+      badgeDot = 'bg-emerald-500';
     } else {
       const endDiff = daysUntil(trip.endDate);
       if (endDiff !== null && endDiff >= 0) {
         badgeText = 'กำลังอยู่ในระหว่างทริป';
-        badgeClass = 'bg-emerald-100 text-emerald-700';
+        badgeDot = 'bg-emerald-500';
       } else {
-        badgeText = 'แพลนที่บันทึกไว้ล่าสุด';
-        badgeClass = 'bg-amber-100 text-amber-700';
+        badgeText = 'แพลนล่าสุด';
+        badgeDot = 'bg-slate-400';
       }
     }
   }
 
   const countries = [...new Set((trip.stops || []).map((s) => s.country).filter(Boolean))];
-  const nextStops = sortStops(trip.stops || []).slice(0, 3);
+  const provinces = [...new Set((trip.stops || []).map((s) => s.province).filter(Boolean))];
+  const nextStops = sortStops(trip.stops || []).slice(0, 4);
   const hotelCount = (trip.hotels || []).length;
 
   container.innerHTML = `
-    <div id="upcoming-trip-trigger" class="glass-card glass-card-hover rounded-3xl p-5 md:p-6 cursor-pointer relative overflow-hidden group">
-      <div class="absolute -right-10 -top-10 w-44 h-44 rounded-full bg-gradient-to-br from-sky-300/30 to-indigo-300/30 blur-2xl pointer-events-none"></div>
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
-        <div class="space-y-2 flex-1 min-w-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="px-3 py-1 rounded-full text-xs font-medium ${badgeClass}">
-              ${escapeHtml(badgeText)}
-            </span>
-            <span class="px-2.5 py-1 rounded-full text-xs bg-white/75 text-slate-600 border border-white inline-flex items-center gap-1">
-              <i data-lucide="calendar" class="w-3.5 h-3.5 text-sky-500"></i>
-              ${escapeHtml(formatDateRange(trip.startDate, trip.endDate))}
-            </span>
-            ${countries.length ? `<span class="px-2.5 py-1 rounded-full text-xs bg-white/75 text-slate-600 border border-white">${escapeHtml(countries.join(', '))}</span>` : ''}
-          </div>
-          <h3 class="text-xl md:text-2xl font-bold text-slate-800 group-hover:text-sky-700 transition truncate">
-            ${escapeHtml(trip.title)}
-          </h3>
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs md:text-sm text-slate-500">
-            <span class="inline-flex items-center gap-1.5">
-              <i data-lucide="map-pin" class="w-4 h-4 text-sky-500"></i>
-              ${(trip.stops || []).length} สถานที่ในแผน
-            </span>
-            <span class="inline-flex items-center gap-1.5">
-              <i data-lucide="building-2" class="w-4 h-4 text-indigo-500"></i>
-              ${hotelCount} โรงแรมที่พัก
-            </span>
-            ${trip.hotels?.[0] ? `<span class="truncate max-w-[240px] text-slate-600">• ${escapeHtml(trip.hotels[0].name)}</span>` : ''}
-          </div>
-          ${
-            nextStops.length > 0
-              ? `<div class="pt-1 flex flex-wrap gap-1.5">
-                  ${nextStops
-                    .map(
-                      (s) =>
-                        `<span class="text-xs px-2.5 py-1 rounded-lg bg-sky-50/80 text-sky-700 border border-sky-100">${escapeHtml(s.time || '')} ${escapeHtml(s.name)}</span>`
-                    )
-                    .join('')}
-                  ${(trip.stops || []).length > 3 ? `<span class="text-xs px-2 py-1 text-slate-400">+อีก ${trip.stops.length - 3} แห่ง</span>` : ''}
-                </div>`
-              : ''
-          }
+    <div id="upcoming-trip-trigger" class="hero-spotlight glass-card-hover rounded-[2rem] p-6 sm:p-7 cursor-pointer relative overflow-hidden group min-h-[255px] flex flex-col justify-between gap-5">
+      <div class="absolute -right-12 -top-12 w-56 h-56 rounded-full bg-white/60 blur-3xl pointer-events-none"></div>
+
+      <!-- Top Pills Row (Spatial Hero Tag Style) -->
+      <div class="flex flex-wrap items-center justify-between gap-2 relative z-10">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#1d1d1f] text-white shadow-sm inline-flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full ${badgeDot}"></span>
+            ${escapeHtml(badgeText)}
+          </span>
+          <span class="px-3 py-1.5 rounded-full text-xs font-medium bg-white/80 text-[#1d1d1f] border border-white/90 shadow-sm inline-flex items-center gap-1.5">
+            <i data-lucide="calendar" class="w-3.5 h-3.5 text-[#0071e3]"></i>
+            ${escapeHtml(formatDateRange(trip.startDate, trip.endDate))}
+          </span>
         </div>
-        <div class="flex sm:flex-row md:flex-col gap-2 shrink-0">
-          <button type="button" id="open-upcoming-popup-btn" class="btn-primary px-4 py-2.5 rounded-2xl text-sm font-medium inline-flex items-center justify-center gap-2">
-            <i data-lucide="navigation" class="w-4 h-4"></i>
-            ดูเส้นทาง & นำทาง
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${countries.map((c) => `<span class="px-3 py-1 rounded-full text-[11px] font-medium bg-white/70 text-[#515154] border border-white">${escapeHtml(c)}</span>`).join('')}
+          ${provinces.slice(0, 2).map((p) => `<span class="px-3 py-1 rounded-full text-[11px] font-medium bg-white/70 text-[#515154] border border-white">${escapeHtml(p)}</span>`).join('')}
+        </div>
+      </div>
+
+      <!-- Center Hero Title & Details -->
+      <div class="space-y-2.5 relative z-10">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[#6e6e73]">ทริปล่าสุดที่กำลังจะถึง</div>
+        <h3 class="text-2xl sm:text-3xl font-bold tracking-tight text-[#1d1d1f] group-hover:text-[#0071e3] transition">
+          ${escapeHtml(trip.title)}
+        </h3>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-[#6e6e73]">
+          <span class="inline-flex items-center gap-1.5">
+            <i data-lucide="map-pin" class="w-4 h-4 text-[#0071e3]"></i>
+            <strong class="text-[#1d1d1f]">${(trip.stops || []).length}</strong> สถานที่ในแผน
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <i data-lucide="building-2" class="w-4 h-4 text-slate-600"></i>
+            <strong class="text-[#1d1d1f]">${hotelCount}</strong> โรงแรมที่พัก
+          </span>
+          ${trip.hotels?.[0] ? `<span class="truncate max-w-[260px] text-[#515154]">• ${escapeHtml(trip.hotels[0].name)}</span>` : ''}
+        </div>
+        ${
+          nextStops.length > 0
+            ? `<div class="pt-1 flex flex-wrap gap-1.5">
+                ${nextStops
+                  .map(
+                    (s) =>
+                      `<span class="text-xs px-3 py-1 rounded-full bg-white/80 text-[#1d1d1f] border border-white shadow-sm">${escapeHtml(s.time || '')} ${escapeHtml(s.name)}</span>`
+                  )
+                  .join('')}
+                ${(trip.stops || []).length > 4 ? `<span class="text-xs px-2.5 py-1 text-[#6e6e73]">+${trip.stops.length - 4} แห่ง</span>` : ''}
+              </div>`
+            : ''
+        }
+      </div>
+
+      <!-- Bottom Spatial Pill Action Buttons -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-1 relative z-10">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button type="button" id="open-upcoming-popup-btn" class="btn-apple-dark px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2">
+            <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+            ดูเส้นทาง &amp; นำทาง
           </button>
-          <button type="button" id="quick-edit-upcoming-btn" class="btn-glass px-4 py-2 rounded-2xl text-xs font-medium inline-flex items-center justify-center gap-1.5">
+          <button type="button" id="quick-edit-upcoming-btn" class="btn-glass px-4 py-2.5 rounded-full text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5">
             <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
             แก้ไขแพลนนี้
           </button>
         </div>
+        <button type="button" data-go-all-plans class="px-3.5 py-2 rounded-full bg-white/65 hover:bg-white text-xs font-medium text-[#515154] border border-white transition inline-flex items-center gap-1">
+          ดูแพลนทั้งหมด <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+        </button>
       </div>
     </div>
   `;
 
   document.getElementById('upcoming-trip-trigger')?.addEventListener('click', (e) => {
-    if (e.target.closest('#quick-edit-upcoming-btn')) return;
+    if (e.target.closest('#quick-edit-upcoming-btn') || e.target.closest('[data-go-all-plans]')) return;
     openUpcomingTripPopup(trip);
   });
 
   document.getElementById('quick-edit-upcoming-btn')?.addEventListener('click', (e) => {
     e.stopPropagation();
     navCallbacks.openTripEditor(trip.id);
+  });
+
+  container.querySelector('[data-go-all-plans]')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    navCallbacks.goToView('planner');
   });
 }
 
@@ -552,56 +574,49 @@ async function renderFavoriteMemories() {
       ).join('');
 
       return `
-        <div data-fav-mem="${mem.id}" class="glass-card glass-card-hover rounded-3xl overflow-hidden cursor-pointer flex flex-col group">
-          <div class="relative h-44 bg-gradient-to-br from-sky-100 via-indigo-100 to-rose-100 overflow-hidden">
+        <div data-fav-mem="${mem.id}" class="glass-card glass-card-hover rounded-[1.75rem] overflow-hidden cursor-pointer flex flex-col group">
+          <div class="relative h-48 bg-gradient-to-br from-slate-200/80 via-slate-100 to-white overflow-hidden">
             ${
               src
                 ? isVideo
-                  ? `<video src="${escapeHtml(src)}" class="w-full h-full object-cover" muted playsinline preload="metadata"></video>
-                     <div class="absolute inset-0 bg-slate-900/20 flex items-center justify-center">
-                       <span class="w-12 h-12 rounded-full bg-white/85 text-sky-600 flex items-center justify-center shadow-lg">
-                         <i data-lucide="play" class="w-5 h-5 fill-current"></i>
-                       </span>
-                     </div>`
+                  ? `<video src="${escapeHtml(src)}" class="w-full h-full object-cover" muted playsinline preload="metadata"></video>`
                   : `<img src="${escapeHtml(src)}" alt="${escapeHtml(mem.place)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">`
                 : `<div class="w-full h-full flex flex-col items-center justify-center text-slate-400">
                      <i data-lucide="image" class="w-8 h-8 mb-1 opacity-60"></i>
                      <span class="text-xs">ไม่มีรูปภาพ</span>
                    </div>`
             }
-            <div class="absolute top-3 left-3 flex items-center gap-1.5">
+            <div class="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent pointer-events-none"></div>
+
+            <!-- Floating Top Glass Pill (Spatial Media Card Style) -->
+            <div class="absolute top-3 left-3 right-3 flex items-center justify-between gap-1.5">
+              <span class="px-2.5 py-1 rounded-full bg-white/85 backdrop-blur-md text-[#1d1d1f] text-[11px] font-medium truncate shadow-sm">
+                ${escapeHtml(mem.country)} • ${escapeHtml(mem.province)}
+              </span>
               ${
-                mem.isFavorite
-                  ? `<span class="px-2.5 py-1 rounded-full bg-white/85 backdrop-blur text-rose-500 text-xs font-medium inline-flex items-center gap-1 shadow-sm">
-                      <i data-lucide="heart" class="w-3 h-3 fill-current"></i> ชื่นชอบ
-                    </span>`
+                mediaCount > 0
+                  ? `<span class="px-2 py-0.5 rounded-full bg-black/45 backdrop-blur-md text-white text-[10px] shrink-0">${mediaCount} ไฟล์</span>`
                   : ''
               }
             </div>
-            ${
-              mediaCount > 0
-                ? `<span class="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-slate-900/55 backdrop-blur text-white text-xs inline-flex items-center gap-1">
-                    <i data-lucide="${isVideo ? 'video' : 'images'}" class="w-3 h-3"></i> ${mediaCount} ไฟล์
-                  </span>`
-                : ''
-            }
-          </div>
-          <div class="p-4 flex-1 flex flex-col justify-between">
-            <div>
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs text-sky-600 font-medium truncate">${escapeHtml(mem.country)} • ${escapeHtml(mem.province)}</span>
-                <span class="text-sm leading-none tracking-tight shrink-0">${starsHtml}</span>
+
+            <!-- Bottom Overlay Title + Circular Play/Preview Button (Matches Reference Layout) -->
+            <div class="absolute bottom-3 left-3.5 right-3 flex items-end justify-between gap-2">
+              <div class="min-w-0 text-white">
+                <div class="text-xs leading-none mb-1 drop-shadow">${starsHtml}</div>
+                <h4 class="font-semibold text-sm sm:text-base leading-snug line-clamp-1 drop-shadow">${escapeHtml(mem.place)}</h4>
+                <div class="text-[11px] text-white/80">${formatThaiDate(mem.visitDate)}</div>
               </div>
-              <h4 class="font-semibold text-slate-800 text-base mt-1 line-clamp-1">${escapeHtml(mem.place)}</h4>
-              ${mem.note ? `<p class="text-xs text-slate-500 mt-1 line-clamp-2">${escapeHtml(mem.note)}</p>` : ''}
-            </div>
-            <div class="mt-3 pt-2.5 border-t border-slate-200/60 flex items-center justify-between text-xs text-slate-400">
-              <span>${formatThaiDate(mem.visitDate)}</span>
-              <span class="text-sky-600 font-medium inline-flex items-center gap-1">
-                พรีวิว <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+              <span class="w-9 h-9 rounded-full bg-white text-[#1d1d1f] flex items-center justify-center shadow-lg shrink-0 group-hover:scale-110 transition">
+                <i data-lucide="${isVideo ? 'play' : 'eye'}" class="w-4 h-4 ${isVideo ? 'fill-current' : ''}"></i>
               </span>
             </div>
           </div>
+          ${
+            mem.note
+              ? `<div class="px-4 py-2.5 text-xs text-[#6e6e73] line-clamp-1 bg-white/55">${escapeHtml(mem.note)}</div>`
+              : ''
+          }
         </div>
       `;
     })

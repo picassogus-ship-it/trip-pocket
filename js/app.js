@@ -7,7 +7,8 @@ import {
   resetUserPassword,
   loginDemoAccount,
   restoreSession,
-  logoutUser
+  logoutUser,
+  getUpcomingTrip
 } from './store.js';
 import {
   refreshIcons,
@@ -18,7 +19,7 @@ import {
   showToast
 } from './utils.js';
 import { initMapPickerControls } from './maps.js';
-import { initDashboard, renderDashboard } from './ui-dashboard.js';
+import { initDashboard, renderDashboard, openUpcomingTripPopup } from './ui-dashboard.js';
 import { initPlanner, renderPlanner, openTripEditor } from './ui-planner.js';
 import { initMemories, renderMemories } from './ui-memories.js';
 import { initSettings, renderSettings } from './ui-settings.js';
@@ -30,12 +31,14 @@ function updateHeaderProfile() {
   const avatarUrl = state.user.avatar || generateAvatarPlaceholder(state.user.name);
   const topAvatar = document.getElementById('nav-user-avatar');
   const topName = document.getElementById('nav-user-name');
+  const topPhone = document.getElementById('nav-user-phone');
   const drawerAvatar = document.getElementById('drawer-user-avatar');
   const drawerName = document.getElementById('drawer-user-name');
   const drawerPhone = document.getElementById('drawer-user-phone');
 
   if (topAvatar) topAvatar.src = avatarUrl;
   if (topName) topName.textContent = state.user.name;
+  if (topPhone) topPhone.textContent = state.user.phone;
   if (drawerAvatar) drawerAvatar.src = avatarUrl;
   if (drawerName) drawerName.textContent = state.user.name;
   if (drawerPhone) drawerPhone.textContent = state.user.phone;
@@ -257,6 +260,17 @@ function initNavigation() {
 
   document.getElementById('nav-logout-btn')?.addEventListener('click', handleLogout);
   document.getElementById('drawer-logout-btn')?.addEventListener('click', handleLogout);
+  document.getElementById('dock-logout-btn')?.addEventListener('click', handleLogout);
+
+  // Top Notification Bell shortcut -> opens Upcoming Trip Route Popup (or Planner if none)
+  document.getElementById('top-upcoming-bell-btn')?.addEventListener('click', () => {
+    const trip = getUpcomingTrip();
+    if (trip) {
+      openUpcomingTripPopup(trip);
+    } else {
+      switchView('planner');
+    }
+  });
 }
 
 async function bootstrap() {

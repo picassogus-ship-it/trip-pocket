@@ -56,13 +56,13 @@
 
       <!-- Brand Header -->
       <div class="text-center mb-6 relative z-10">
-        <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-sky-400 via-sky-500 to-indigo-500 text-white flex items-center justify-center shadow-lg shadow-sky-400/30 mb-3">
+        <div class="w-16 h-16 mx-auto rounded-[1.25rem] bg-[#1d1d1f] text-white flex items-center justify-center shadow-lg shadow-black/15 mb-3">
           <i data-lucide="luggage" class="w-8 h-8"></i>
         </div>
-        <h1 class="text-2xl font-bold bg-gradient-to-r from-sky-600 to-indigo-600 bg-clip-text text-transparent">
+        <h1 class="text-2xl font-bold tracking-tight text-[#1d1d1f]">
           Trip Pocket
         </h1>
-        <p class="text-xs sm:text-sm text-slate-500 mt-1">
+        <p class="text-xs sm:text-sm text-[#6e6e73] mt-1">
           วางแผนทริปสุดโปรด &amp; เก็บความทรงจำการเดินทางไว้ในกระเป๋าเดียว
         </p>
       </div>
@@ -156,59 +156,9 @@
   </section>
 
   <!-- =========================================================
-       MAIN APPLICATION SHELL (Navbar + Hamburger + Views)
+       MAIN APPLICATION SHELL (Apple Spatial UI Window + Left Floating Pill Dock)
        ========================================================= -->
   <div id="app-shell" class="hidden min-h-screen flex flex-col">
-    <!-- Top Glass Navbar -->
-    <header class="sticky top-0 z-30 px-3 sm:px-6 pt-3">
-      <div class="max-w-6xl mx-auto glass-strong rounded-2xl px-3.5 sm:px-5 h-16 flex items-center justify-between gap-3">
-        <!-- Left: Hamburger Menu + Brand -->
-        <div class="flex items-center gap-2.5">
-          <button type="button" id="hamburger-btn" aria-label="เปิดเมนู" class="p-2 rounded-xl hover:bg-sky-50 text-slate-700 transition">
-            <i data-lucide="menu" class="w-5 h-5"></i>
-          </button>
-          <button type="button" data-nav-view="dashboard" class="flex items-center gap-2.5 group">
-            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 text-white flex items-center justify-center shadow-md shadow-sky-400/25">
-              <i data-lucide="luggage" class="w-5 h-5"></i>
-            </div>
-            <div class="text-left">
-              <div class="font-bold text-base leading-tight bg-gradient-to-r from-sky-600 to-indigo-600 bg-clip-text text-transparent">
-                Trip Pocket
-              </div>
-              <div class="text-[10px] text-slate-400 hidden sm:block">Travel Planner &amp; Memory</div>
-            </div>
-          </button>
-        </div>
-
-        <!-- Center: Desktop Navigation -->
-        <nav class="hidden md:flex items-center gap-1.5">
-          <button type="button" data-nav-view="dashboard" class="nav-link active px-3.5 py-2 rounded-xl text-sm text-slate-600 inline-flex items-center gap-2">
-            <i data-lucide="layout-dashboard" class="w-4 h-4"></i> หน้าหลัก
-          </button>
-          <button type="button" data-nav-view="planner" class="nav-link px-3.5 py-2 rounded-xl text-sm text-slate-600 inline-flex items-center gap-2">
-            <i data-lucide="map" class="w-4 h-4"></i> วางแผนเที่ยว
-          </button>
-          <button type="button" data-nav-view="memories" class="nav-link px-3.5 py-2 rounded-xl text-sm text-slate-600 inline-flex items-center gap-2">
-            <i data-lucide="camera" class="w-4 h-4"></i> บันทึกความทรงจำ
-          </button>
-          <button type="button" data-nav-view="settings" class="nav-link px-3.5 py-2 rounded-xl text-sm text-slate-600 inline-flex items-center gap-2">
-            <i data-lucide="settings" class="w-4 h-4"></i> ตั้งค่า &amp; Cloud
-          </button>
-        </nav>
-
-        <!-- Right: User Mini Profile + Logout -->
-        <div class="flex items-center gap-2">
-          <button type="button" data-nav-view="settings" class="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-white/75 border border-white hover:border-sky-200 transition">
-            <img id="nav-user-avatar" src="" alt="avatar" class="w-7 h-7 rounded-full object-cover border border-sky-100" />
-            <span id="nav-user-name" class="text-xs font-medium text-slate-700 max-w-[90px] truncate hidden sm:inline">นักเดินทาง</span>
-          </button>
-          <button type="button" id="nav-logout-btn" title="ออกจากระบบ" class="p-2 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition hidden sm:inline-flex">
-            <i data-lucide="log-out" class="w-4 h-4"></i>
-          </button>
-        </div>
-      </div>
-    </header>
-
     <!-- Slide-out Hamburger Drawer (Works on both Mobile & Desktop) -->
     <div id="mobile-drawer" class="fixed inset-0 z-50 hidden">
       <div id="mobile-drawer-overlay" class="absolute inset-0 modal-backdrop"></div>
@@ -216,185 +166,249 @@
         <div>
           <div class="flex items-center justify-between mb-6">
             <div class="flex items-center gap-2.5">
-              <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 text-white flex items-center justify-center shadow">
+              <div class="w-9 h-9 rounded-xl bg-[#1d1d1f] text-white flex items-center justify-center shadow">
                 <i data-lucide="luggage" class="w-5 h-5"></i>
               </div>
-              <span class="font-bold text-lg text-slate-800">Trip Pocket</span>
+              <span class="font-bold text-lg text-[#1d1d1f]">Trip Pocket</span>
             </div>
-            <button type="button" id="close-drawer-btn" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500">
+            <button type="button" id="close-drawer-btn" class="p-2 rounded-full hover:bg-slate-100 text-slate-500">
               <i data-lucide="x" class="w-5 h-5"></i>
             </button>
           </div>
 
-          <div class="p-3.5 rounded-2xl bg-gradient-to-r from-sky-50/90 to-indigo-50/90 border border-white mb-5 flex items-center gap-3">
+          <div class="p-3.5 rounded-2xl bg-white/75 border border-white mb-5 flex items-center gap-3 shadow-sm">
             <img id="drawer-user-avatar" src="" alt="avatar" class="w-11 h-11 rounded-full object-cover border-2 border-white shadow-sm" />
             <div class="min-w-0">
-              <div id="drawer-user-name" class="font-semibold text-sm text-slate-800 truncate">-</div>
-              <div id="drawer-user-phone" class="text-xs text-slate-500">-</div>
+              <div id="drawer-user-name" class="font-semibold text-sm text-[#1d1d1f] truncate">-</div>
+              <div id="drawer-user-phone" class="text-xs text-[#6e6e73]">-</div>
             </div>
           </div>
 
           <div class="space-y-1.5">
-            <button type="button" data-nav-view="dashboard" class="nav-link w-full px-4 py-3 rounded-xl text-sm text-slate-700 flex items-center gap-3">
-              <i data-lucide="layout-dashboard" class="w-4 h-4"></i> หน้าหลัก &amp; สถิติ
+            <button type="button" data-nav-view="dashboard" class="nav-link w-full px-4 py-3 text-sm flex items-center gap-3">
+              <i data-lucide="home" class="w-4 h-4"></i> หน้าหลัก &amp; สถิติ
             </button>
-            <button type="button" data-nav-view="planner" class="nav-link w-full px-4 py-3 rounded-xl text-sm text-slate-700 flex items-center gap-3">
+            <button type="button" data-nav-view="planner" class="nav-link w-full px-4 py-3 text-sm flex items-center gap-3">
               <i data-lucide="map" class="w-4 h-4"></i> วางแผนเที่ยว (Planner)
             </button>
-            <button type="button" data-nav-view="memories" class="nav-link w-full px-4 py-3 rounded-xl text-sm text-slate-700 flex items-center gap-3">
+            <button type="button" data-nav-view="memories" class="nav-link w-full px-4 py-3 text-sm flex items-center gap-3">
               <i data-lucide="camera" class="w-4 h-4"></i> บันทึกความทรงจำ
             </button>
-            <button type="button" data-nav-view="settings" class="nav-link w-full px-4 py-3 rounded-xl text-sm text-slate-700 flex items-center gap-3">
+            <button type="button" data-nav-view="settings" class="nav-link w-full px-4 py-3 text-sm flex items-center gap-3">
               <i data-lucide="settings" class="w-4 h-4"></i> ตั้งค่า &amp; เชื่อมต่อ Cloud
             </button>
           </div>
         </div>
 
-        <button type="button" id="drawer-logout-btn" class="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-sm font-medium inline-flex items-center justify-center gap-2 transition">
+        <button type="button" id="drawer-logout-btn" class="w-full py-2.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 text-sm font-medium inline-flex items-center justify-center gap-2 transition">
           <i data-lucide="log-out" class="w-4 h-4"></i> ออกจากระบบ
         </button>
       </aside>
     </div>
 
-    <!-- Main Page Container -->
-    <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-7 space-y-6">
+    <!-- Spatial Stage: Floating Left Vertical Pill Dock + Main Frosted Spatial Window -->
+    <div class="flex-1 w-full max-w-[1340px] mx-auto px-2.5 sm:px-5 lg:px-7 py-3 sm:py-6 flex items-start gap-4">
 
-      <!-- =====================================================
-           PAGE 2: DASHBOARD / HOME PREVIEW
-           ===================================================== -->
-      <section id="view-dashboard" class="view-section space-y-6">
+      <!-- Floating Left Vertical Pill Dock (Desktop Spatial UI — Matches Reference Image 3) -->
+      <aside class="hidden xl:flex flex-col items-center gap-2 p-2 rounded-full spatial-dock sticky top-1/2 -translate-y-1/2 mt-[28vh] shrink-0">
+        <button type="button" data-nav-view="dashboard" title="หน้าหลัก" class="dock-btn active">
+          <i data-lucide="home" class="w-[18px] h-[18px]"></i>
+        </button>
+        <button type="button" data-nav-view="planner" title="วางแผนเที่ยว" class="dock-btn">
+          <i data-lucide="compass" class="w-[18px] h-[18px]"></i>
+        </button>
+        <button type="button" data-nav-view="memories" title="บันทึกความทรงจำ" class="dock-btn">
+          <i data-lucide="heart" class="w-[18px] h-[18px]"></i>
+        </button>
+        <button type="button" data-nav-view="settings" title="ตั้งค่า &amp; Cloud" class="dock-btn">
+          <i data-lucide="settings" class="w-[18px] h-[18px]"></i>
+        </button>
+        <div class="w-5 h-px bg-slate-300/60 my-0.5"></div>
+        <button type="button" id="dock-logout-btn" title="ออกจากระบบ" class="dock-btn hover:!text-rose-600">
+          <i data-lucide="log-out" class="w-[18px] h-[18px]"></i>
+        </button>
+      </aside>
 
-        <!-- PART 1: Profile + Stats + Wishlist -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <!-- Profile & 4 Travel Stats (8 cols) -->
-          <div class="lg:col-span-8 glass-card rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-5">
-            <!-- Profile Row -->
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div class="flex items-center gap-4">
-                <div class="relative shrink-0">
-                  <img id="dashboard-avatar-img" src="" alt="โปรไฟล์" class="w-20 h-20 rounded-full object-cover border-4 border-white shadow-md" />
-                  <button type="button" id="dashboard-avatar-btn" title="เปลี่ยนรูปโปรไฟล์" class="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-gradient-to-r from-sky-500 to-indigo-500 text-white flex items-center justify-center shadow-md hover:scale-105 transition">
-                    <i data-lucide="camera" class="w-4 h-4"></i>
-                  </button>
-                  <input type="file" id="dashboard-avatar-input" accept="image/*" class="hidden" />
-                </div>
-                <div class="min-w-0">
-                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-100/80 text-sky-700 text-[11px] font-medium mb-1">
-                    <i data-lucide="sparkles" class="w-3 h-3"></i> นักเดินทาง Trip Pocket
-                  </span>
-                  <h2 id="dashboard-user-name" class="text-xl sm:text-2xl font-bold text-slate-800 truncate">-</h2>
-                  <p class="text-xs text-slate-500 inline-flex items-center gap-1 mt-0.5">
-                    <i data-lucide="phone" class="w-3 h-3"></i> <span id="dashboard-user-phone">-</span>
-                  </p>
-                </div>
-              </div>
-              <div class="flex items-center gap-2">
-                <button type="button" data-nav-view="planner" class="btn-primary px-4 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5">
-                  <i data-lucide="plus" class="w-4 h-4"></i> วางแผนทริป
-                </button>
-                <button type="button" data-nav-view="memories" class="btn-glass px-4 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5">
-                  <i data-lucide="book-heart" class="w-4 h-4 text-rose-500"></i> บันทึกเที่ยว
-                </button>
-              </div>
-            </div>
+      <!-- Main Spatial Frosted Glass Window -->
+      <div class="spatial-frame flex-1 min-w-0 rounded-[1.85rem] sm:rounded-[2.5rem] p-3.5 sm:p-6 lg:p-7 space-y-6">
 
-            <!-- 4 Travel Stats Cards -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div class="p-3.5 rounded-2xl bg-gradient-to-br from-sky-50/90 to-white/80 border border-white shadow-sm">
-                <div class="flex items-center justify-between text-sky-600 mb-1">
-                  <i data-lucide="globe-2" class="w-4 h-4"></i>
-                  <span class="text-[10px] font-medium bg-sky-100/80 px-1.5 py-0.5 rounded-md">ทั่วโลก</span>
-                </div>
-                <div id="stat-countries" class="text-2xl font-bold text-slate-800">0</div>
-                <div class="text-xs text-slate-500">ประเทศที่ไปมาแล้ว</div>
+        <!-- Spatial Top Header Bar -->
+        <header class="flex items-center justify-between gap-3">
+          <!-- Left: Hamburger + Brand Capsule -->
+          <div class="flex items-center gap-2">
+            <button type="button" id="hamburger-btn" aria-label="เปิดเมนู" class="w-10 h-10 rounded-full glass-soft hover:bg-white/80 text-[#1d1d1f] flex items-center justify-center transition">
+              <i data-lucide="menu" class="w-5 h-5"></i>
+            </button>
+            <button type="button" data-nav-view="dashboard" class="flex items-center gap-2.5 pl-1.5 pr-4 py-1.5 rounded-full glass-soft hover:bg-white/80 transition">
+              <div class="w-8 h-8 rounded-full bg-[#1d1d1f] text-white flex items-center justify-center shadow-sm">
+                <i data-lucide="luggage" class="w-4 h-4"></i>
               </div>
-              <div class="p-3.5 rounded-2xl bg-gradient-to-br from-indigo-50/90 to-white/80 border border-white shadow-sm">
-                <div class="flex items-center justify-between text-indigo-600 mb-1">
-                  <i data-lucide="map-pinned" class="w-4 h-4"></i>
-                  <span class="text-[10px] font-medium bg-indigo-100/80 px-1.5 py-0.5 rounded-md">เมือง</span>
-                </div>
-                <div id="stat-provinces" class="text-2xl font-bold text-slate-800">0</div>
-                <div class="text-xs text-slate-500">จังหวัด / เมือง</div>
+              <div class="text-left">
+                <div class="font-bold text-sm sm:text-base leading-tight text-[#1d1d1f]">Trip Pocket</div>
               </div>
-              <div class="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-50/90 to-white/80 border border-white shadow-sm">
-                <div class="flex items-center justify-between text-emerald-600 mb-1">
-                  <i data-lucide="landmark" class="w-4 h-4"></i>
-                  <span class="text-[10px] font-medium bg-emerald-100/80 px-1.5 py-0.5 rounded-md">จุดเช็กอิน</span>
-                </div>
-                <div id="stat-places" class="text-2xl font-bold text-slate-800">0</div>
-                <div class="text-xs text-slate-500">สถานที่ (ไม่ซ้ำ)</div>
-              </div>
-              <div class="p-3.5 rounded-2xl bg-gradient-to-br from-amber-50/90 to-white/80 border border-white shadow-sm">
-                <div class="flex items-center justify-between text-amber-600 mb-1">
-                  <i data-lucide="repeat" class="w-4 h-4"></i>
-                  <span class="text-[10px] font-medium bg-amber-100/80 px-1.5 py-0.5 rounded-md">รวมไปซ้ำ</span>
-                </div>
-                <div id="stat-visits" class="text-2xl font-bold text-slate-800">0</div>
-                <div class="text-xs text-slate-500">จำนวนครั้งที่ไปเที่ยว</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Compact Wishlist / Bucket List Box (4 cols) -->
-          <div class="lg:col-span-4 glass-card rounded-3xl p-5 flex flex-col justify-between">
-            <div>
-              <div class="flex items-center justify-between mb-3">
-                <h3 class="font-semibold text-slate-800 text-sm flex items-center gap-2">
-                  <span class="w-7 h-7 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center">
-                    <i data-lucide="star" class="w-4 h-4"></i>
-                  </span>
-                  สถานที่ที่อยากไป
-                </h3>
-                <span id="wishlist-count" class="text-xs text-slate-400">0 แห่ง</span>
-              </div>
-
-              <form id="wishlist-form" class="flex flex-col gap-2 mb-3">
-                <div class="flex gap-1.5">
-                  <input type="text" id="wishlist-place-input" placeholder="เช่น แสงเหนือ, ฟูจิ..." class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
-                  <input type="text" id="wishlist-country-input" placeholder="ประเทศ" class="glass-input w-24 px-2.5 py-2 rounded-xl text-xs" />
-                  <button type="submit" title="เพิ่มสถานที่" class="btn-primary px-3 py-2 rounded-xl text-xs shrink-0">
-                    <i data-lucide="plus" class="w-4 h-4"></i>
-                  </button>
-                </div>
-              </form>
-
-              <div id="wishlist-list" class="space-y-1.5 max-h-44 overflow-y-auto pr-1"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- PART 2: Upcoming Trip Alert Card -->
-        <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="font-bold text-slate-800 text-base sm:text-lg flex items-center gap-2">
-              <span class="w-8 h-8 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center">
-                <i data-lucide="bell-ring" class="w-4 h-4"></i>
-              </span>
-              ทริปล่าสุดที่กำลังจะถึง
-            </h3>
-            <button type="button" data-nav-view="planner" class="text-xs font-medium text-sky-600 hover:underline inline-flex items-center gap-1">
-              ดูแพลนทั้งหมด <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
             </button>
           </div>
-          <div id="upcoming-trip-card-container"></div>
-        </div>
 
-        <!-- PART 3: Favorite Memories Showcase -->
-        <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="font-bold text-slate-800 text-base sm:text-lg flex items-center gap-2">
-              <span class="w-8 h-8 rounded-xl bg-rose-100 text-rose-500 flex items-center justify-center">
-                <i data-lucide="heart" class="w-4 h-4 fill-current"></i>
-              </span>
-              ทริปความทรงจำที่ชื่นชอบเป็นพิเศษ
-            </h3>
-            <button type="button" data-nav-view="memories" class="text-xs font-medium text-sky-600 hover:underline inline-flex items-center gap-1">
-              ดูความทรงจำทั้งหมด <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+          <!-- Center: Capsule Pill Tabs (visionOS Top Tabs Style) -->
+          <nav class="hidden md:flex items-center gap-1 p-1 rounded-full glass-soft">
+            <button type="button" data-nav-view="dashboard" class="nav-link active px-4 py-2 text-xs lg:text-sm inline-flex items-center gap-1.5">
+              หน้าหลัก
+            </button>
+            <button type="button" data-nav-view="planner" class="nav-link px-4 py-2 text-xs lg:text-sm inline-flex items-center gap-1.5">
+              วางแผนเที่ยว
+            </button>
+            <button type="button" data-nav-view="memories" class="nav-link px-4 py-2 text-xs lg:text-sm inline-flex items-center gap-1.5">
+              บันทึกความทรงจำ
+            </button>
+            <button type="button" data-nav-view="settings" class="nav-link px-4 py-2 text-xs lg:text-sm inline-flex items-center gap-1.5">
+              ตั้งค่า &amp; Cloud
+            </button>
+          </nav>
+
+          <!-- Right: Upcoming Bell Pill + User Profile Capsule Pill -->
+          <div class="flex items-center gap-2">
+            <button type="button" id="top-upcoming-bell-btn" title="ดูทริปที่กำลังจะถึง" class="relative w-10 h-10 rounded-full glass-soft hover:bg-white/90 text-[#1d1d1f] flex items-center justify-center transition">
+              <i data-lucide="bell" class="w-4 h-4"></i>
+              <span class="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white"></span>
+            </button>
+            <button type="button" data-nav-view="settings" class="flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-full glass-soft hover:bg-white/90 transition">
+              <img id="nav-user-avatar" src="" alt="avatar" class="w-8 h-8 rounded-full object-cover border border-white shadow-sm" />
+              <div class="text-left hidden sm:block max-w-[120px]">
+                <div id="nav-user-name" class="text-xs font-semibold text-[#1d1d1f] leading-tight truncate">นักเดินทาง</div>
+                <div id="nav-user-phone" class="text-[10px] text-[#6e6e73] leading-tight truncate">Trip Pocket</div>
+              </div>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-[#6e6e73] hidden sm:block"></i>
+            </button>
+            <button type="button" id="nav-logout-btn" title="ออกจากระบบ" class="w-9 h-9 rounded-full glass-soft text-[#6e6e73] hover:text-rose-600 hover:bg-rose-50 transition hidden sm:inline-flex items-center justify-center">
+              <i data-lucide="log-out" class="w-4 h-4"></i>
             </button>
           </div>
-          <div id="favorite-memories-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
-        </div>
-      </section>
+        </header>
+
+        <!-- Main Page Container -->
+        <main class="space-y-6">
+
+          <!-- =====================================================
+               PAGE 2: DASHBOARD / HOME PREVIEW (2-Col Spatial Layout)
+               ===================================================== -->
+          <section id="view-dashboard" class="view-section">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+              <!-- LEFT COLUMN (4 cols): Profile + 4 Stats Panel (Top) & Wishlist Panel (Bottom) -->
+              <div class="lg:col-span-4 space-y-5">
+                <!-- Top-Left Panel: Profile & 2x2 Travel Stats -->
+                <div class="glass-card rounded-[1.85rem] p-5 space-y-4">
+                  <div class="flex items-center gap-3.5">
+                    <div class="relative shrink-0">
+                      <img id="dashboard-avatar-img" src="" alt="โปรไฟล์" class="w-16 h-16 rounded-full object-cover border-2 border-white shadow-md" />
+                      <button type="button" id="dashboard-avatar-btn" title="เปลี่ยนรูปโปรไฟล์" class="absolute -bottom-0.5 -right-0.5 w-7 h-7 rounded-full bg-[#1d1d1f] text-white flex items-center justify-center shadow hover:scale-105 transition">
+                        <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                      </button>
+                      <input type="file" id="dashboard-avatar-input" accept="image/*" class="hidden" />
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/80 text-[#515154] border border-white text-[10px] font-medium mb-1">
+                        <i data-lucide="sparkles" class="w-3 h-3 text-amber-500"></i> นักเดินทาง
+                      </span>
+                      <h2 id="dashboard-user-name" class="text-lg font-bold text-[#1d1d1f] truncate">-</h2>
+                      <p class="text-xs text-[#6e6e73] inline-flex items-center gap-1">
+                        <i data-lucide="phone" class="w-3 h-3"></i> <span id="dashboard-user-phone">-</span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <!-- Quick Action Pills -->
+                  <div class="grid grid-cols-2 gap-2">
+                    <button type="button" data-nav-view="planner" class="btn-apple-dark py-2 px-3 rounded-full text-xs font-medium inline-flex items-center justify-center gap-1.5">
+                      <i data-lucide="plus" class="w-3.5 h-3.5"></i> วางแผนทริป
+                    </button>
+                    <button type="button" data-nav-view="memories" class="btn-glass py-2 px-3 rounded-full text-xs font-medium inline-flex items-center justify-center gap-1.5">
+                      <i data-lucide="book-heart" class="w-3.5 h-3.5 text-rose-500"></i> บันทึกเที่ยว
+                    </button>
+                  </div>
+
+                  <!-- 2x2 Apple Frosted Stat Tiles -->
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <div class="p-3 rounded-2xl bg-white/75 border border-white shadow-sm">
+                      <div class="flex items-center justify-between text-[#6e6e73] mb-1">
+                        <i data-lucide="globe-2" class="w-4 h-4 text-[#0071e3]"></i>
+                        <span class="text-[10px] font-medium">ทั่วโลก</span>
+                      </div>
+                      <div id="stat-countries" class="text-xl font-bold text-[#1d1d1f]">0</div>
+                      <div class="text-[11px] text-[#6e6e73]">ประเทศที่ไปมาแล้ว</div>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-white/75 border border-white shadow-sm">
+                      <div class="flex items-center justify-between text-[#6e6e73] mb-1">
+                        <i data-lucide="map-pinned" class="w-4 h-4 text-indigo-500"></i>
+                        <span class="text-[10px] font-medium">เมือง</span>
+                      </div>
+                      <div id="stat-provinces" class="text-xl font-bold text-[#1d1d1f]">0</div>
+                      <div class="text-[11px] text-[#6e6e73]">จังหวัด / เมือง</div>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-white/75 border border-white shadow-sm">
+                      <div class="flex items-center justify-between text-[#6e6e73] mb-1">
+                        <i data-lucide="landmark" class="w-4 h-4 text-emerald-600"></i>
+                        <span class="text-[10px] font-medium">จุดเช็กอิน</span>
+                      </div>
+                      <div id="stat-places" class="text-xl font-bold text-[#1d1d1f]">0</div>
+                      <div class="text-[11px] text-[#6e6e73]">สถานที่ (ไม่ซ้ำ)</div>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-white/75 border border-white shadow-sm">
+                      <div class="flex items-center justify-between text-[#6e6e73] mb-1">
+                        <i data-lucide="repeat" class="w-4 h-4 text-amber-500"></i>
+                        <span class="text-[10px] font-medium">รวมไปซ้ำ</span>
+                      </div>
+                      <div id="stat-visits" class="text-xl font-bold text-[#1d1d1f]">0</div>
+                      <div class="text-[11px] text-[#6e6e73]">จำนวนครั้งที่ไปเที่ยว</div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Bottom-Left Panel: Wishlist / Bucket List (Matches Bottom-Left List Panel in Reference) -->
+                <div class="glass-card rounded-[1.85rem] p-5 space-y-3">
+                  <div class="flex items-center justify-between">
+                    <h3 class="font-semibold text-[#1d1d1f] text-sm flex items-center gap-2">
+                      <span class="w-7 h-7 rounded-full bg-white/90 text-amber-500 shadow-sm flex items-center justify-center">
+                        <i data-lucide="star" class="w-3.5 h-3.5 fill-current"></i>
+                      </span>
+                      สถานที่ที่อยากไป
+                    </h3>
+                    <span id="wishlist-count" class="text-xs text-[#6e6e73]">0 แห่ง</span>
+                  </div>
+
+                  <form id="wishlist-form" class="flex gap-1.5">
+                    <input type="text" id="wishlist-place-input" placeholder="เช่น แสงเหนือ, ฟูจิ..." class="glass-input flex-1 min-w-0 px-3 py-2 rounded-full text-xs" />
+                    <input type="text" id="wishlist-country-input" placeholder="ประเทศ" class="glass-input w-20 px-2.5 py-2 rounded-full text-xs" />
+                    <button type="submit" title="เพิ่มสถานที่" class="btn-apple-dark w-8 h-8 rounded-full text-xs flex items-center justify-center shrink-0">
+                      <i data-lucide="plus" class="w-4 h-4"></i>
+                    </button>
+                  </form>
+
+                  <div id="wishlist-list" class="space-y-2 max-h-56 overflow-y-auto pr-0.5"></div>
+                </div>
+              </div>
+
+              <!-- RIGHT COLUMN (8 cols): Upcoming Trip Hero Spotlight (Top) & Favorite Memories Cards (Bottom) -->
+              <div class="lg:col-span-8 space-y-5">
+                <!-- Top-Right Hero Spotlight: Upcoming Trip -->
+                <div id="upcoming-trip-card-container"></div>
+
+                <!-- Bottom-Right Media Cards Row: Favorite Memories -->
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between">
+                    <h3 class="font-bold text-[#1d1d1f] text-base sm:text-lg flex items-center gap-2">
+                      ทริปความทรงจำที่ชื่นชอบเป็นพิเศษ
+                    </h3>
+                    <button type="button" data-nav-view="memories" class="px-3.5 py-1.5 rounded-full glass-soft hover:bg-white text-xs font-medium text-[#515154] transition">
+                      ดูทั้งหมด
+                    </button>
+                  </div>
+                  <div id="favorite-memories-grid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+                </div>
+              </div>
+
+            </div>
+          </section>
 
       <!-- =====================================================
            PAGE 3: TRIP PLANNER
@@ -551,14 +565,9 @@
 
                 <div class="flex flex-col sm:flex-row gap-2">
                   <input type="text" id="stop-notes" placeholder="โน้ตเพิ่มเติม (เช่น เวลาเปิด-ปิด, ค่าเข้าชม, เมนูแนะนำ)" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
-                  <div class="flex gap-1.5 shrink-0">
-                    <button type="button" id="stop-cancel-edit-btn" class="hidden btn-glass px-3 py-2 rounded-xl text-xs font-medium">
-                      ยกเลิกแก้ไข
-                    </button>
-                    <button type="submit" id="stop-submit-btn" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5">
-                      <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มลงแผนเที่ยว
-                    </button>
-                  </div>
+                  <button type="submit" id="stop-submit-btn" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0">
+                    <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มลงแผนเที่ยว
+                  </button>
                 </div>
               </form>
 
@@ -825,11 +834,13 @@
           </div>
         </div>
       </section>
-    </main>
+        </main>
+      </div>
+    </div>
 
     <!-- Mobile Bottom Navigation Bar -->
     <nav class="md:hidden fixed bottom-0 left-0 right-0 z-30 px-3 pb-3 pt-1 pointer-events-none">
-      <div class="glass-strong rounded-2xl px-2 py-1.5 grid grid-cols-4 gap-1 pointer-events-auto">
+      <div class="glass-strong rounded-full px-2 py-1.5 grid grid-cols-4 gap-1 pointer-events-auto">
         <button type="button" data-nav-view="dashboard" class="bottom-nav-btn active flex flex-col items-center py-1 text-slate-500 transition">
           <span class="bottom-nav-pill px-3.5 py-1 rounded-full mb-0.5"><i data-lucide="layout-dashboard" class="w-4 h-4"></i></span>
           <span class="text-[10px] font-medium">หน้าหลัก</span>
@@ -1003,9 +1014,93 @@
   </div>
 
   <!-- =========================================================
+       MODAL 3.5: DEDICATED EDIT STOP POPUP MODAL (No Page Scrolling!)
+       ========================================================= -->
+  <div id="stop-edit-modal" class="fixed inset-0 z-[65] hidden modal-backdrop flex items-center justify-center p-3 sm:p-5">
+    <div class="glass-strong rounded-[2rem] w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden animate-modal-pop">
+      <div class="px-5 py-4 border-b border-slate-200/60 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-8 h-8 rounded-full bg-[#1d1d1f] text-white flex items-center justify-center shrink-0">
+            <i data-lucide="pencil" class="w-4 h-4"></i>
+          </span>
+          <h3 class="font-bold text-base sm:text-lg text-[#1d1d1f] truncate">แก้ไขรายละเอียดสถานที่</h3>
+        </div>
+        <button type="button" id="close-edit-stop-modal" aria-label="ปิดหน้าต่างแก้ไข" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 flex items-center justify-center shrink-0 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="edit-stop-form" class="p-5 overflow-y-auto space-y-3.5">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">วันที่</label>
+            <input type="date" id="edit-stop-date" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">เวลา</label>
+            <input type="time" id="edit-stop-time" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">ประเทศ</label>
+            <select id="edit-stop-country-select" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs"></select>
+            <input type="text" id="edit-stop-country-custom" placeholder="พิมพ์ชื่อประเทศ..." class="glass-input w-full mt-1.5 px-2.5 py-1.5 rounded-xl text-xs hidden" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">จังหวัด / เมือง</label>
+            <select id="edit-stop-province-select" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs"></select>
+            <input type="text" id="edit-stop-province-custom" placeholder="พิมพ์ชื่อเมือง..." class="glass-input w-full mt-1.5 px-2.5 py-1.5 rounded-xl text-xs hidden" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">ชื่อสถานที่ *</label>
+            <input type="text" id="edit-stop-name" required placeholder="ชื่อสถานที่ที่จะไป" class="glass-input w-full px-3 py-2 rounded-xl text-xs sm:text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">หมวดหมู่</label>
+            <select id="edit-stop-category" class="glass-input w-full px-3 py-2 rounded-xl text-xs sm:text-sm">
+              <option value="attraction">ที่เที่ยว / แลนด์มาร์ก</option>
+              <option value="food">ร้านอาหาร</option>
+              <option value="cafe">คาเฟ่</option>
+              <option value="shopping">ช้อปปิ้ง</option>
+              <option value="transport">การเดินทาง / สนามบิน</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="block text-[11px] font-medium text-slate-600">ลิ้งก์สถานที่ (Google Maps)</label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="text" id="edit-stop-map-url" placeholder="วางลิ้งก์ Google Maps เพื่ออัปเดตชื่อและพิกัดอัตโนมัติ" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
+            <button type="button" id="edit-stop-pick-map-btn" class="btn-emerald px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0">
+              <i data-lucide="map-pinned" class="w-3.5 h-3.5"></i> ค้นหาบนแผนที่
+            </button>
+          </div>
+          <input type="hidden" id="edit-stop-lat" />
+          <input type="hidden" id="edit-stop-lng" />
+          <div id="edit-stop-coord-status" class="text-[11px] text-slate-400"></div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-medium text-slate-600 mb-1">โน้ตเพิ่มเติม</label>
+          <input type="text" id="edit-stop-notes" placeholder="เช่น เวลาเปิด-ปิด, ค่าเข้าชม, เมนูแนะนำ..." class="glass-input w-full px-3 py-2 rounded-xl text-xs sm:text-sm" />
+        </div>
+
+        <div class="pt-2 border-t border-slate-200/60 flex items-center justify-end gap-2">
+          <button type="button" id="cancel-edit-stop-modal" class="btn-glass px-4 py-2.5 rounded-full text-xs font-medium">ยกเลิก</button>
+          <button type="submit" class="btn-primary px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5">
+            <i data-lucide="check" class="w-4 h-4"></i> บันทึกการแก้ไข
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
        MODAL 4: IN-APP GOOGLE MAPS SEARCH & PICKER POPUP ("ค้นหาบนแผนที่")
        ========================================================= -->
-  <div id="map-picker-modal" class="fixed inset-0 z-[60] hidden modal-backdrop flex items-center justify-center p-3 sm:p-5">
+  <div id="map-picker-modal" class="fixed inset-0 z-[80] hidden modal-backdrop flex items-center justify-center p-3 sm:p-5">
     <div class="glass-strong rounded-3xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-modal-pop">
       <!-- Header with explicit X close button -->
       <div class="px-5 py-3.5 border-b border-slate-200/60 flex items-center justify-between gap-2">

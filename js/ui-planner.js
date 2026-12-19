@@ -42,6 +42,7 @@ let plannerCallbacks = {
 let draftTrip = null;
 let editingStopId = null;
 let stopLocationApi = null;
+let editStopLocationApi = null;
 
 const CATEGORY_MAP = {
   attraction: { label: 'ที่เที่ยว', icon: 'landmark', color: 'bg-sky-100 text-sky-700' },
@@ -54,12 +55,20 @@ const CATEGORY_MAP = {
 export function initPlanner(callbacks) {
   plannerCallbacks = { ...plannerCallbacks, ...callbacks };
 
-  // Bind dependent Country -> Province dropdowns
+  // Bind dependent Country -> Province dropdowns for Add Stop form
   stopLocationApi = bindLocationDropdowns({
     countrySelectId: 'stop-country-select',
     countryCustomId: 'stop-country-custom',
     provinceSelectId: 'stop-province-select',
     provinceCustomId: 'stop-province-custom'
+  });
+
+  // Bind dependent Country -> Province dropdowns for Edit Stop Popup Modal
+  editStopLocationApi = bindLocationDropdowns({
+    countrySelectId: 'edit-stop-country-select',
+    countryCustomId: 'edit-stop-country-custom',
+    provinceSelectId: 'edit-stop-province-select',
+    provinceCustomId: 'edit-stop-province-custom'
   });
 
   // Create new trip button
@@ -95,14 +104,55 @@ export function initPlanner(callbacks) {
     updateSaveButtonsSummary();
   });
 
-  // Add / Update stop form submit
-  document.getElementById('planner-add-stop-form')?.addEventListener('submit', handleAddOrUpdateStop);
+  // Add new stop form submit (strictly for adding new stops)
+  document.getElementById('planner-add-stop-form')?.addEventListener('submit', handleAddStop);
 
-  // Cancel editing a stop
-  document.getElementById('stop-cancel-edit-btn')?.addEventListener('click', () => {
+  // Edit Stop Popup Modal controls
+  const closeEditStopModal = () => {
     editingStopId = null;
-    resetStopForm(false);
-    updateStopSubmitButtonUI();
+    document.getElementById('stop-edit-modal')?.classList.add('hidden');
+  };
+  document.getElementById('close-edit-stop-modal')?.addEventListener('click', closeEditStopModal);
+  document.getElementById('cancel-edit-stop-modal')?.addEventListener('click', closeEditStopModal);
+  document.getElementById('stop-edit-modal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'stop-edit-modal') closeEditStopModal();
+  });
+  document.getElementById('edit-stop-form')?.addEventListener('submit', handleSaveEditedStop);
+
+  // Live Google Maps link analyzer inside Edit Stop Popup Modal
+  const editStopMapInput = document.getElementById('edit-stop-map-url');
+  let editStopLinkTimer = null;
+  editStopMapInput?.addEventListener('input', () => {
+    analyzeEditModalLinkUI(false);
+    clearTimeout(editStopLinkTimer);
+    editStopLinkTimer = setTimeout(() => analyzeEditModalLinkUI(true), 320);
+  });
+  editStopMapInput?.addEventListener('change', () => analyzeEditModalLinkUI(true));
+  editStopMapInput?.addEventListener('blur', () => analyzeEditModalLinkUI(true));
+
+  // "ค้นหาบนแผนที่" button inside Edit Stop Popup Modal
+  document.getElementById('edit-stop-pick-map-btn')?.addEventListener('click', () => {
+    const latEl = document.getElementById('edit-stop-lat');
+    const lngEl = document.getElementById('edit-stop-lng');
+    const nameEl = document.getElementById('edit-stop-name');
+    const loc = editStopLocationApi ? editStopLocationApi.getValues() : { country: '', province: '' };
+    const initialQuery = [nameEl?.value.trim(), loc.province].filter(Boolean).join(' ');
+    openMapPicker({
+      lat: latEl.value ? parseFloat(latEl.value) : null,
+      lng: lngEl.value ? parseFloat(lngEl.value) : null,
+      initialQuery,
+      title: 'ค้นหาบนแผนที่ (Google Maps)',
+      onConfirm: ({ lat, lng, mapUrl, placeName }) => {
+        latEl.value = lat;
+        lngEl.value = lng;
+        if (mapUrl && editStopMapInput) editStopMapInput.value = mapUrl;
+        if (placeName && nameEl) nameEl.value = placeName;
+        const badge = document.getElementById('edit-stop-coord-status');
+        if (badge) {
+          badge.innerHTML = `<span class="text-emerald-600 font-medium">✓ เลือกบนแผนที่แล้ว (${lat.toFixed(4)}, ${lng.toFixed(4)})${placeName ? ` • อัปเดตชื่อ "${escapeHtml(placeName)}" แล้ว` : ''}</span>`;
+        }
+      }
+    });
   });
 
   // 1-Click Route Optimizer Toggle (Nearest -> Farthest <-> Restore Original)
@@ -207,6 +257,57 @@ async function analyzeStopLinkUI(allowRemoteResolve) {
     badge.innerHTML = `<span class="text-emerald-600 font-medium">✓ พบพิกัด (${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)})${parsed.placeHint ? ` • กรอกชื่อ "${escapeHtml(parsed.placeHint)}" ให้อัตโนมัติแล้ว` : ''}</span>`;
   } else {
     badge.innerHTML = `<span class="text-amber-600">ยังไม่พบพิกัดจากลิ้งก์นี้ — กดปุ่ม "ค้นหาบนแผนที่" ด้านข้างเพื่อเลือกจุดบน Google Map ได้เลยครับ</span>`;
+  }
+}
+
+let editModalAnalyzeSeq = 0;
+
+async function analyzeEditModalLinkUI(allowRemoteResolve) {
+  const input = document.getElementById('edit-stop-map-url');
+  const latEl = document.getElementById('edit-stop-lat');
+  const lngEl = document.getElementById('edit-stop-lng');
+  const nameEl = document.getElementById('edit-stop-name');
+  const badge = document.getElementById('edit-stop-coord-status');
+  if (!input || !badge) return;
+
+  const url = input.value.trim();
+  if (!url) {
+    latEl.value = '';
+    lngEl.value = '';
+    badge.innerHTML = `<span class="text-slate-400">วางลิ้งก์ Google Maps เพื่ออัปเดตชื่อและพิกัดอัตโนมัติ หรือกดปุ่ม "ค้นหาบนแผนที่"</span>`;
+    return;
+  }
+
+  const seq = ++editModalAnalyzeSeq;
+  let parsed = parseGoogleMapsLink(url);
+
+  if (parsed.placeHint && nameEl) {
+    nameEl.value = parsed.placeHint;
+  }
+
+  const needsRemote =
+    parsed.isShortLink || (parsed.isGoogleMapsLink && (parsed.lat === null || !parsed.placeHint));
+
+  if (needsRemote && allowRemoteResolve) {
+    badge.innerHTML = `<span class="text-sky-600">⏳ กำลังดึงชื่อสถานที่และพิกัดจาก Google Maps...</span>`;
+    const expanded = await parseOrExpandGoogleMapsLink(url);
+    if (seq !== editModalAnalyzeSeq) return;
+    parsed = expanded;
+  } else if (needsRemote && !allowRemoteResolve) {
+    badge.innerHTML = `<span class="text-sky-600">⏳ กำลังอ่านลิ้งก์ Google Maps...</span>`;
+    return;
+  }
+
+  if (parsed.placeHint && nameEl) {
+    nameEl.value = parsed.placeHint;
+  }
+
+  if (parsed.lat !== null && parsed.lng !== null) {
+    latEl.value = parsed.lat;
+    lngEl.value = parsed.lng;
+    badge.innerHTML = `<span class="text-emerald-600 font-medium">✓ พบพิกัด (${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)})${parsed.placeHint ? ` • อัปเดตชื่อ "${escapeHtml(parsed.placeHint)}" แล้ว` : ''}</span>`;
+  } else {
+    badge.innerHTML = `<span class="text-amber-600">ยังไม่พบพิกัดจากลิ้งก์นี้ — กดปุ่ม "ค้นหาบนแผนที่" ด้านข้างได้เลยครับ</span>`;
   }
 }
 
@@ -442,7 +543,6 @@ function populateEditorFields() {
     stopLocationApi.setValues(lastStop?.country || 'ไทย', lastStop?.province || '');
   }
 
-  updateStopSubmitButtonUI();
   renderDraftHotels();
   renderDraftStops();
   renderDraftChecklist();
@@ -771,21 +871,7 @@ function resetStopForm(keepLocation = true) {
   }
 }
 
-function updateStopSubmitButtonUI() {
-  const submitBtn = document.getElementById('stop-submit-btn');
-  const cancelBtn = document.getElementById('stop-cancel-edit-btn');
-  if (!submitBtn) return;
-  if (editingStopId) {
-    submitBtn.innerHTML = `<i data-lucide="check" class="w-4 h-4"></i> อัปเดตสถานที่นี้`;
-    cancelBtn?.classList.remove('hidden');
-  } else {
-    submitBtn.innerHTML = `<i data-lucide="plus" class="w-4 h-4"></i> เพิ่มลงแผนเที่ยว`;
-    cancelBtn?.classList.add('hidden');
-  }
-  refreshIcons();
-}
-
-async function handleAddOrUpdateStop(e) {
+async function handleAddStop(e) {
   e.preventDefault();
   if (!draftTrip) return;
 
@@ -796,8 +882,7 @@ async function handleAddOrUpdateStop(e) {
     return;
   }
 
-  // If short map link without coords yet, try expanding once right before adding
-  if (formStop.lat === null && formStop.mapUrl && /(maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(formStop.mapUrl)) {
+  if (formStop.lat === null && formStop.mapUrl) {
     const expanded = await parseOrExpandGoogleMapsLink(formStop.mapUrl);
     if (expanded.lat !== null) {
       formStop.lat = expanded.lat;
@@ -805,31 +890,110 @@ async function handleAddOrUpdateStop(e) {
     }
   }
 
-  if (editingStopId) {
-    const idx = draftTrip.stops.findIndex((s) => s.id === editingStopId);
-    if (idx >= 0) {
-      draftTrip.stops[idx] = { ...draftTrip.stops[idx], ...formStop };
-    }
-    editingStopId = null;
-    showToast('อัปเดตข้อมูลสถานที่แล้ว!');
-  } else {
-    draftTrip.stops.push({
-      id: uid('st'),
-      ...formStop
-    });
-    showToast('เพิ่มสถานที่ลงในแพลนแล้ว!');
-  }
+  draftTrip.stops.push({
+    id: uid('st'),
+    ...formStop
+  });
+  showToast('เพิ่มสถานที่ลงในแพลนแล้ว!');
 
-  // Manual edits reset optimization toggle state cleanly
   draftTrip.isRouteOptimized = false;
   draftTrip.originalStopsBackup = null;
   draftTrip.stops = sortStops(draftTrip.stops);
 
   resetStopForm(true);
-  updateStopSubmitButtonUI();
   updateOptimizeButtonUI();
   renderDraftStops();
   updateSaveButtonsSummary();
+}
+
+function openEditStopModal(stop) {
+  const modal = document.getElementById('stop-edit-modal');
+  if (!modal || !stop) return;
+  editingStopId = stop.id;
+
+  document.getElementById('edit-stop-date').value = stop.date || draftTrip?.startDate || todayISO();
+  document.getElementById('edit-stop-time').value = stop.time || '09:00';
+  if (editStopLocationApi) {
+    editStopLocationApi.setValues(stop.country || 'ไทย', stop.province || '');
+  }
+  document.getElementById('edit-stop-name').value = stop.name || '';
+  document.getElementById('edit-stop-category').value = stop.category || 'attraction';
+  document.getElementById('edit-stop-map-url').value = stop.mapUrl || '';
+  document.getElementById('edit-stop-lat').value = stop.lat ?? '';
+  document.getElementById('edit-stop-lng').value = stop.lng ?? '';
+  document.getElementById('edit-stop-notes').value = stop.notes || '';
+
+  const badge = document.getElementById('edit-stop-coord-status');
+  if (badge) {
+    badge.innerHTML =
+      stop.lat != null && stop.lng != null
+        ? `<span class="text-emerald-600 font-medium">✓ มีพิกัดแล้ว (${Number(stop.lat).toFixed(4)}, ${Number(stop.lng).toFixed(4)})</span>`
+        : `<span class="text-slate-400">วางลิ้งก์ Google Maps หรือกดปุ่ม "ค้นหาบนแผนที่"</span>`;
+  }
+
+  modal.classList.remove('hidden');
+  refreshIcons();
+}
+
+async function handleSaveEditedStop(e) {
+  e.preventDefault();
+  if (!draftTrip || !editingStopId) return;
+
+  const idx = draftTrip.stops.findIndex((s) => s.id === editingStopId);
+  if (idx < 0) return;
+
+  const name = document.getElementById('edit-stop-name').value.trim();
+  if (!name) {
+    showToast('กรุณากรอกชื่อสถานที่', 'warning');
+    document.getElementById('edit-stop-name').focus();
+    return;
+  }
+
+  const date = document.getElementById('edit-stop-date').value || draftTrip.startDate || todayISO();
+  const time = document.getElementById('edit-stop-time').value || '09:00';
+  const loc = editStopLocationApi ? editStopLocationApi.getValues() : { country: '', province: '' };
+  const category = document.getElementById('edit-stop-category').value || 'attraction';
+  const mapUrl = document.getElementById('edit-stop-map-url').value.trim();
+  const notes = document.getElementById('edit-stop-notes').value.trim();
+  const latStr = document.getElementById('edit-stop-lat').value;
+  const lngStr = document.getElementById('edit-stop-lng').value;
+
+  let lat = latStr !== '' ? parseFloat(latStr) : null;
+  let lng = lngStr !== '' ? parseFloat(lngStr) : null;
+
+  if (lat === null && mapUrl) {
+    const expanded = await parseOrExpandGoogleMapsLink(mapUrl);
+    if (expanded.lat !== null) {
+      lat = expanded.lat;
+      lng = expanded.lng;
+    }
+  }
+
+  draftTrip.stops[idx] = {
+    ...draftTrip.stops[idx],
+    date,
+    time,
+    country: loc.country,
+    province: loc.province,
+    name,
+    category,
+    mapUrl,
+    lat,
+    lng,
+    notes
+  };
+
+  editingStopId = null;
+  document.getElementById('stop-edit-modal')?.classList.add('hidden');
+
+  draftTrip.isRouteOptimized = false;
+  draftTrip.originalStopsBackup = null;
+  draftTrip.stops = sortStops(draftTrip.stops);
+
+  updateOptimizeButtonUI();
+  renderDraftStops();
+  updateSaveButtonsSummary();
+  showToast('อัปเดตรายละเอียดสถานที่เรียบร้อยแล้ว!');
 }
 
 async function renderDraftStops() {
@@ -929,24 +1093,7 @@ async function renderDraftStops() {
     btn.addEventListener('click', () => {
       const id = btn.getAttribute('data-stop-edit');
       const stop = draftTrip.stops.find((s) => s.id === id);
-      if (!stop) return;
-      editingStopId = stop.id;
-      document.getElementById('stop-date').value = stop.date || draftTrip.startDate || todayISO();
-      document.getElementById('stop-time').value = stop.time || '09:00';
-      if (stopLocationApi) stopLocationApi.setValues(stop.country || 'ไทย', stop.province || '');
-      document.getElementById('stop-name').value = stop.name || '';
-      document.getElementById('stop-category').value = stop.category || 'attraction';
-      document.getElementById('stop-map-url').value = stop.mapUrl || '';
-      document.getElementById('stop-lat').value = stop.lat ?? '';
-      document.getElementById('stop-lng').value = stop.lng ?? '';
-      document.getElementById('stop-notes').value = stop.notes || '';
-      document.getElementById('stop-coord-status').innerHTML =
-        stop.lat != null
-          ? `<span class="text-emerald-600 font-medium">✓ มีพิกัดแล้ว (${Number(stop.lat).toFixed(4)}, ${Number(stop.lng).toFixed(4)})</span>`
-          : `<span class="text-slate-400">วางลิ้งก์แชร์จาก Google Maps หรือกด "ค้นหา / ปักหมุด"</span>`;
-      updateStopSubmitButtonUI();
-      renderDraftStops();
-      document.getElementById('planner-add-stop-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (stop) openEditStopModal(stop);
     });
   });
 
@@ -958,8 +1105,7 @@ async function renderDraftStops() {
       draftTrip.stops = draftTrip.stops.filter((s) => s.id !== id);
       if (editingStopId === id) {
         editingStopId = null;
-        resetStopForm(true);
-        updateStopSubmitButtonUI();
+        document.getElementById('stop-edit-modal')?.classList.add('hidden');
       }
       draftTrip.isRouteOptimized = false;
       draftTrip.originalStopsBackup = null;
@@ -1045,23 +1191,17 @@ async function handleSaveTrip() {
   // 1. Sync latest Hotel inputs directly from DOM so nothing typed/pasted is ever missed!
   syncHotelsFromDOM();
 
-  // 2. Auto-capture any pending stop typed in the Add Stop form even if the user didn't click "+ เพิ่มลงแผนเที่ยว" first!
+  // 2. Auto-capture any pending new stop typed in the Add Stop form even if the user didn't click "+ เพิ่มลงแผนเที่ยว" first!
   const pendingStop = readStopFromForm();
   if (pendingStop.name) {
-    if (pendingStop.lat === null && pendingStop.mapUrl && /(maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(pendingStop.mapUrl)) {
+    if (pendingStop.lat === null && pendingStop.mapUrl) {
       const expanded = await parseOrExpandGoogleMapsLink(pendingStop.mapUrl);
       if (expanded.lat !== null) {
         pendingStop.lat = expanded.lat;
         pendingStop.lng = expanded.lng;
       }
     }
-    if (editingStopId) {
-      const idx = draftTrip.stops.findIndex((s) => s.id === editingStopId);
-      if (idx >= 0) draftTrip.stops[idx] = { ...draftTrip.stops[idx], ...pendingStop };
-      editingStopId = null;
-    } else {
-      draftTrip.stops.push({ id: uid('st'), ...pendingStop });
-    }
+    draftTrip.stops.push({ id: uid('st'), ...pendingStop });
     resetStopForm(true);
   }
 
