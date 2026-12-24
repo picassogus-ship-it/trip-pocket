@@ -618,16 +618,41 @@ export function getActiveHomeOrigin() {
 }
 
 /**
- * Pick the best hotel for a given date (falls back to primary hotel)
+ * Pick the hotel where the traveler woke up on `dateKey`.
+ * A stay of checkIn..checkOut (e.g. Dec 28–30 = 3 days 2 nights) means:
+ * - Nights stayed: Dec 28 and Dec 29
+ * - Morning departures from this hotel: Dec 29 and Dec 30 (checkIn < dateKey <= checkOut)
+ * When dates overlap (e.g. a checkout date accidentally extends past the next hotel's check-in),
+ * the hotel with the latest check-in date wins.
  */
 export function getHotelForDate(hotels = [], dateKey = '') {
   if (!Array.isArray(hotels) || hotels.length === 0) return null;
-  if (dateKey && dateKey !== 'ยังไม่ระบุวัน') {
-    const matched = hotels.find(
-      (h) => (!h.checkIn || dateKey >= h.checkIn) && (!h.checkOut || dateKey <= h.checkOut)
-    );
-    if (matched) return matched;
+  if (!dateKey || dateKey === 'ยังไม่ระบุวัน') return hotels[0];
+
+  const byLatestCheckIn = (a, b) => (b.checkIn || '').localeCompare(a.checkIn || '');
+
+  // 1. Primary: woke up at this hotel (stayed the previous night: checkIn < dateKey <= checkOut)
+  const wokeUpMatches = hotels.filter(
+    (h) => h.checkIn && dateKey > h.checkIn && (!h.checkOut || dateKey <= h.checkOut)
+  );
+  if (wokeUpMatches.length > 0) {
+    return wokeUpMatches.sort(byLatestCheckIn)[0];
   }
+
+  // 2. Fallback: inclusive range match (e.g. check-in day itself when Home Origin is disabled)
+  const inclusiveMatches = hotels.filter(
+    (h) => (!h.checkIn || dateKey >= h.checkIn) && (!h.checkOut || dateKey <= h.checkOut)
+  );
+  if (inclusiveMatches.length > 0) {
+    return inclusiveMatches.sort(byLatestCheckIn)[0];
+  }
+
+  // 3. Fallback: latest hotel whose check-in is on or before dateKey
+  const priorHotels = hotels.filter((h) => h.checkIn && h.checkIn <= dateKey);
+  if (priorHotels.length > 0) {
+    return priorHotels.sort(byLatestCheckIn)[0];
+  }
+
   return hotels[0];
 }
 

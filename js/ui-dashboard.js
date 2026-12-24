@@ -16,6 +16,8 @@ import {
   formatDateRange,
   formatThaiDate,
   daysUntil,
+  addMinutesToTime,
+  getStopNoteItems,
   refreshIcons,
   compressImageToDataURL,
   generateAvatarPlaceholder,
@@ -488,33 +490,57 @@ export async function openUpcomingTripPopup(trip) {
         const segId = `seg_${dayNum}_${idx}`;
         const directUrl = buildGoogleMapsDirectionUrl(originPoint, stop);
         const placeUrl = buildGoogleMapsPlaceUrl(stop);
+        const noteList = getStopNoteItems(stop);
 
         if (originPoint && stop) {
-          segmentJobs.push({ segId, from: originPoint, to: stop });
+          segmentJobs.push({ segId, from: originPoint, to: stop, isFirstOfDay: idx === 0 });
         }
 
         html += `
-          <div class="timeline-connector pl-12 relative">
-            <div class="absolute left-0 top-1 w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-500 text-white font-semibold text-xs flex flex-col items-center justify-center shadow-md">
-              <span>${escapeHtml(stop.time || `#${idx + 1}`)}</span>
+          <div class="timeline-connector pl-16 relative">
+            <div class="absolute left-0 top-1 w-14 flex flex-col gap-1">
+              <div class="py-1 px-1 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-500 text-white text-center shadow-md">
+                <div class="text-[9px] leading-none opacity-85">ถึง</div>
+                <div class="text-[11px] font-semibold tabular-nums leading-tight mt-0.5">${escapeHtml(stop.time || `#${idx + 1}`)}</div>
+              </div>
+              ${
+                stop.departTime
+                  ? `<div class="py-1 px-1 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-800 text-center shadow-sm">
+                      <div class="text-[9px] leading-none text-amber-600">ออก</div>
+                      <div class="text-[11px] font-semibold tabular-nums leading-tight mt-0.5">${escapeHtml(stop.departTime)}</div>
+                    </div>`
+                  : ''
+              }
             </div>
             <div class="p-3.5 rounded-2xl bg-white/85 border border-slate-200/70 shadow-sm hover:border-sky-300 transition">
               ${
                 originPoint
-                  ? `<div id="${segId}" class="mb-2 px-2.5 py-1.5 rounded-xl bg-sky-50/80 border border-sky-100 text-xs text-sky-800 flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <i data-lucide="${originPoint.isHome ? 'home' : 'route'}" class="w-3.5 h-3.5 text-sky-500 shrink-0"></i>
-                      <span>จาก <strong>${originPoint.isHome ? '🏠 ' : ''}${escapeHtml(originPoint.name)}</strong> → <strong>${escapeHtml(stop.name)}</strong></span>
-                      <span class="seg-metrics text-indigo-600 font-medium">• กำลังคำนวณระยะทาง...</span>
+                  ? `<div id="${segId}" class="mb-2.5 p-2 rounded-xl bg-slate-50/90 border border-slate-200/60 space-y-1.5">
+                      <div class="text-xs text-slate-700 flex items-center gap-1.5 min-w-0">
+                        <i data-lucide="${originPoint.isHome ? 'home' : 'route'}" class="w-3.5 h-3.5 text-sky-500 shrink-0"></i>
+                        <span class="truncate"><strong>${originPoint.isHome ? '🏠 ' : ''}${escapeHtml(originPoint.name)}</strong> → <strong>${escapeHtml(stop.name)}</strong></span>
+                      </div>
+                      <div class="seg-metrics flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">กำลังคำนวณระยะทาง...</div>
                     </div>`
                   : ''
               }
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div class="min-w-0">
                   <div class="font-semibold text-slate-800 text-sm sm:text-base">${escapeHtml(stop.name)}</div>
-                  <div class="text-xs text-slate-500 flex flex-wrap items-center gap-1.5 mt-0.5">
+                  <div class="text-xs text-slate-500 mt-0.5">
                     <span>${escapeHtml([stop.province, stop.country].filter(Boolean).join(', ') || 'ไม่ระบุเมือง')}</span>
-                    ${stop.notes ? `<span class="text-slate-400">• ${escapeHtml(stop.notes)}</span>` : ''}
                   </div>
+                  ${
+                    noteList.length > 0
+                      ? `<ul class="mt-1.5 space-y-0.5 text-xs text-slate-500">
+                          ${noteList
+                            .map(
+                              (n) => `<li class="flex items-start gap-1.5"><span class="w-1 h-1 rounded-full bg-slate-400 mt-1.5 shrink-0"></span><span>${escapeHtml(n)}</span></li>`
+                            )
+                            .join('')}
+                        </ul>`
+                      : ''
+                  }
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <a href="${escapeHtml(directUrl)}" target="_blank" rel="noopener" class="btn-emerald px-3 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5">
@@ -537,7 +563,7 @@ export async function openUpcomingTripPopup(trip) {
     modal.classList.remove('hidden');
     refreshIcons();
 
-    // Compute travel distance & duration for each segment asynchronously
+    // Compute travel distance, duration & ETA for each segment asynchronously
     for (const job of segmentJobs) {
       const segEl = document.getElementById(job.segId);
       const metricsEl = segEl?.querySelector('.seg-metrics');
@@ -545,11 +571,26 @@ export async function openUpcomingTripPopup(trip) {
 
       const result = await estimateRouteSegment(job.from, job.to);
       if (result) {
-        metricsEl.textContent = `• ระยะทาง ${result.distanceText} • ใช้เวลาประมาณ ${result.durationText}`;
+        let etaPill = '';
+        if (!job.isFirstOfDay) {
+          const baseTime = job.from.departTime || job.from.time;
+          const eta = addMinutesToTime(baseTime, result.durationMin);
+          if (eta) {
+            etaPill = `<span class="route-pill-eta">🏁 คาดว่าถึง ${eta}</span>`;
+          }
+        } else if (job.to.time) {
+          const leaveAt = addMinutesToTime(job.to.time, -result.durationMin);
+          etaPill = leaveAt
+            ? `<span class="route-pill-eta">🏁 ควรออก ${leaveAt} → ถึง ${escapeHtml(job.to.time)}</span>`
+            : `<span class="route-pill-eta">🏁 คาดว่าถึง ${escapeHtml(job.to.time)}</span>`;
+        }
+        metricsEl.innerHTML = `
+          <span class="route-pill-dist">📍 ${escapeHtml(result.distanceText)}</span>
+          <span class="route-pill-dur">⏱️ ${escapeHtml(result.durationText)}</span>
+          ${etaPill}
+        `;
       } else {
-        metricsEl.textContent = `• ใส่ลิ้งก์ Google Map ที่มีพิกัดเพื่อคำนวณระยะทางอัตโนมัติ`;
-        metricsEl.classList.remove('text-indigo-600');
-        metricsEl.classList.add('text-slate-400');
+        metricsEl.innerHTML = `<span class="text-slate-400">ใส่ลิ้งก์ Google Map ที่มีพิกัดเพื่อคำนวณระยะทางและเวลาถึงอัตโนมัติ</span>`;
       }
     }
     return;

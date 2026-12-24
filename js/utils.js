@@ -128,6 +128,55 @@ export function todayISO() {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * Parse "HH:MM" into total minutes from midnight (or null if invalid)
+ */
+export function parseTimeToMinutes(timeStr) {
+  if (!timeStr) return null;
+  const m = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const hh = parseInt(m[1], 10);
+  const mm = parseInt(m[2], 10);
+  if (isNaN(hh) || isNaN(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+  return hh * 60 + mm;
+}
+
+/**
+ * Format total minutes into "HH:MM" (wraps 24h)
+ */
+export function formatMinutesToTime(totalMinutes) {
+  const normalized = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
+  const hh = String(Math.floor(normalized / 60)).padStart(2, '0');
+  const mm = String(normalized % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+/**
+ * Add (or subtract) minutes from an "HH:MM" string
+ */
+export function addMinutesToTime(timeStr, deltaMinutes) {
+  const base = parseTimeToMinutes(timeStr);
+  if (base === null || deltaMinutes == null || isNaN(deltaMinutes)) return null;
+  return formatMinutesToTime(base + deltaMinutes);
+}
+
+/**
+ * Normalize stop notes into an array of bullet items (backward-compatible with legacy `stop.notes` string)
+ */
+export function getStopNoteItems(stop) {
+  if (!stop) return [];
+  if (Array.isArray(stop.noteItems) && stop.noteItems.length > 0) {
+    return stop.noteItems.map((s) => String(s || '').trim()).filter(Boolean);
+  }
+  if (typeof stop.notes === 'string' && stop.notes.trim()) {
+    return stop.notes
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
 export function buildDriveFolderPath(dateStr, country, province, rootFolder = 'Trip Pocket', startYear = 2026) {
   const parsedYear = dateStr ? parseInt(String(dateStr).slice(0, 4), 10) : new Date().getFullYear();
   const year = Math.max(Number(startYear) || 2026, isNaN(parsedYear) ? 2026 : parsedYear);

@@ -375,10 +375,24 @@ export function optimizeStopsByDistance(stops, hotels = [], homeOrigin = null) {
   const getHotelForDate = (dateKey) => {
     const withCoords = (hotels || []).filter(validCoord);
     if (withCoords.length === 0) return null;
-    const match = withCoords.find(
+    if (!dateKey || dateKey === 'ยังไม่ระบุวัน') return withCoords[0];
+
+    const byLatestCheckIn = (a, b) => (b.checkIn || '').localeCompare(a.checkIn || '');
+
+    const wokeUpMatches = withCoords.filter(
+      (h) => h.checkIn && dateKey > h.checkIn && (!h.checkOut || dateKey <= h.checkOut)
+    );
+    if (wokeUpMatches.length > 0) return wokeUpMatches.sort(byLatestCheckIn)[0];
+
+    const inclusiveMatches = withCoords.filter(
       (h) => (!h.checkIn || dateKey >= h.checkIn) && (!h.checkOut || dateKey <= h.checkOut)
     );
-    return match || withCoords[0];
+    if (inclusiveMatches.length > 0) return inclusiveMatches.sort(byLatestCheckIn)[0];
+
+    const priorHotels = withCoords.filter((h) => h.checkIn && h.checkIn <= dateKey);
+    if (priorHotels.length > 0) return priorHotels.sort(byLatestCheckIn)[0];
+
+    return withCoords[0];
   };
 
   const grouped = new Map();

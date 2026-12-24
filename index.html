@@ -485,17 +485,29 @@
             </div>
           </div>
 
-          <!-- 2. Hotels Section -->
-          <div class="glass-card rounded-3xl p-5 space-y-3.5">
-            <div class="flex items-center justify-between">
-              <h3 class="font-semibold text-slate-800 text-sm flex items-center gap-2">
-                <i data-lucide="building-2" class="w-4 h-4 text-indigo-500"></i> 2. โรงแรมที่เข้าพัก (พร้อม Direct Google Map)
-              </h3>
-              <button type="button" id="planner-add-hotel-btn" class="btn-glass px-3 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1">
+          <!-- 2. Hotels Section (Collapsed by default to save vertical space; Add/Edit via Popup Modal) -->
+          <div class="glass-card rounded-3xl p-4 sm:p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <button type="button" id="planner-hotels-toggle-btn" class="flex items-center gap-2 text-left group min-w-0">
+                <span class="w-7 h-7 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                  <i data-lucide="building-2" class="w-4 h-4"></i>
+                </span>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <h3 class="font-semibold text-slate-800 text-sm truncate">2. โรงแรมที่เข้าพัก</h3>
+                    <span id="planner-hotels-count-badge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-100/80 text-indigo-700 shrink-0">0 แห่ง</span>
+                    <i id="planner-hotels-chevron" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform duration-200 shrink-0"></i>
+                  </div>
+                  <p id="planner-hotels-collapsed-hint" class="text-[11px] text-slate-500 truncate">แตะเพื่อดูรายการโรงแรม หรือกดปุ่ม "+ เพิ่มโรงแรม"</p>
+                </div>
+              </button>
+              <button type="button" id="planner-add-hotel-btn" class="btn-primary px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1 shrink-0">
                 <i data-lucide="plus" class="w-3.5 h-3.5"></i> เพิ่มโรงแรม
               </button>
             </div>
-            <div id="planner-hotels-list" class="space-y-3"></div>
+            <div id="planner-hotels-body" class="hidden pt-1 border-t border-slate-200/60">
+              <div id="planner-hotels-list" class="space-y-2.5"></div>
+            </div>
           </div>
 
           <!-- 3. Itinerary Stops Builder -->
@@ -510,17 +522,24 @@
                 </button>
               </div>
 
-              <!-- Add / Edit Stop Form -->
+              <!-- Add Stop Form -->
               <form id="planner-add-stop-form" class="p-4 rounded-2xl bg-sky-50/65 border border-sky-100 space-y-3">
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
                     <label class="block text-[11px] font-medium text-slate-600 mb-0.5">วันที่</label>
                     <input type="date" id="stop-date" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs" />
                   </div>
                   <div>
-                    <label class="block text-[11px] font-medium text-slate-600 mb-0.5">เวลา</label>
-                    <input type="time" id="stop-time" value="09:00" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs" />
+                    <label class="block text-[11px] font-medium text-slate-600 mb-0.5">เวลาถึง (เดินทางมาถึง)</label>
+                    <input type="text" id="stop-time" value="09:00" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs" />
                   </div>
+                  <div>
+                    <label class="block text-[11px] font-medium text-slate-600 mb-0.5">เวลาออกเดินทาง (ถ้ามี)</label>
+                    <input type="text" id="stop-depart-time" value="" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs" />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
                   <div>
                     <label class="block text-[11px] font-medium text-slate-600 mb-0.5">ประเทศ</label>
                     <select id="stop-country-select" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs"></select>
@@ -563,9 +582,20 @@
                   <div id="stop-coord-status" class="text-[11px] text-slate-400">วางลิ้งก์ Google Maps เพื่อกรอกชื่อและพิกัดอัตโนมัติ หรือกดปุ่ม "ค้นหาบนแผนที่"</div>
                 </div>
 
-                <div class="flex flex-col sm:flex-row gap-2">
-                  <input type="text" id="stop-notes" placeholder="โน้ตเพิ่มเติม (เช่น เวลาเปิด-ปิด, ค่าเข้าชม, เมนูแนะนำ)" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
-                  <button type="submit" id="stop-submit-btn" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0">
+                <!-- Bullet Notes List Builder -->
+                <div class="space-y-2">
+                  <label class="block text-[11px] font-medium text-slate-600">โน้ตเพิ่มเติม (เพิ่มเป็นรายการทีละข้อ)</label>
+                  <div class="flex gap-2">
+                    <input type="text" id="stop-note-input" placeholder="เช่น เปิด 09:00-17:00, ค่าเข้าชม 50 บาท, เมนูแนะนำ..." class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
+                    <button type="button" id="stop-note-add-btn" class="btn-glass px-3 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1 shrink-0">
+                      <i data-lucide="plus" class="w-3.5 h-3.5 text-sky-600"></i> เพิ่มโน้ต
+                    </button>
+                  </div>
+                  <div id="stop-notes-list" class="space-y-1.5"></div>
+                </div>
+
+                <div class="flex justify-end pt-1">
+                  <button type="submit" id="stop-submit-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0">
                     <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มลงแผนเที่ยว
                   </button>
                 </div>
@@ -1067,15 +1097,22 @@
       </div>
 
       <form id="edit-stop-form" class="p-5 overflow-y-auto space-y-3.5">
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div>
             <label class="block text-[11px] font-medium text-slate-600 mb-1">วันที่</label>
             <input type="date" id="edit-stop-date" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs" />
           </div>
           <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1">เวลา</label>
-            <input type="time" id="edit-stop-time" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs" />
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">เวลาถึง (เดินทางมาถึง)</label>
+            <input type="text" id="edit-stop-time" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs" />
           </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">เวลาออกเดินทาง (ถ้ามี)</label>
+            <input type="text" id="edit-stop-depart-time" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
           <div>
             <label class="block text-[11px] font-medium text-slate-600 mb-1">ประเทศ</label>
             <select id="edit-stop-country-select" class="glass-input w-full px-2.5 py-2 rounded-xl text-xs"></select>
@@ -1118,15 +1155,79 @@
           <div id="edit-stop-coord-status" class="text-[11px] text-slate-400"></div>
         </div>
 
-        <div>
-          <label class="block text-[11px] font-medium text-slate-600 mb-1">โน้ตเพิ่มเติม</label>
-          <input type="text" id="edit-stop-notes" placeholder="เช่น เวลาเปิด-ปิด, ค่าเข้าชม, เมนูแนะนำ..." class="glass-input w-full px-3 py-2 rounded-xl text-xs sm:text-sm" />
+        <div class="space-y-2">
+          <label class="block text-[11px] font-medium text-slate-600">โน้ตเพิ่มเติม (เพิ่มเป็นรายการทีละข้อ)</label>
+          <div class="flex gap-2">
+            <input type="text" id="edit-stop-note-input" placeholder="พิมพ์โน้ตแล้วกด + เพิ่มโน้ต..." class="glass-input flex-1 px-3 py-2 rounded-xl text-xs sm:text-sm" />
+            <button type="button" id="edit-stop-note-add-btn" class="btn-glass px-3 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1 shrink-0">
+              <i data-lucide="plus" class="w-3.5 h-3.5 text-sky-600"></i> เพิ่มโน้ต
+            </button>
+          </div>
+          <div id="edit-stop-notes-list" class="space-y-1.5"></div>
         </div>
 
         <div class="pt-2 border-t border-slate-200/60 flex items-center justify-end gap-2">
           <button type="button" id="cancel-edit-stop-modal" class="btn-glass px-4 py-2.5 rounded-full text-xs font-medium">ยกเลิก</button>
           <button type="submit" class="btn-primary px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5">
             <i data-lucide="check" class="w-4 h-4"></i> บันทึกการแก้ไข
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 3.6: ADD / EDIT HOTEL POPUP MODAL
+       ========================================================= -->
+  <div id="hotel-modal" class="fixed inset-0 z-[68] hidden modal-backdrop flex items-center justify-center p-3 sm:p-5">
+    <div class="glass-strong rounded-[2rem] w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden animate-modal-pop">
+      <div class="px-5 py-4 border-b border-slate-200/60 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center shrink-0">
+            <i data-lucide="building-2" class="w-4 h-4"></i>
+          </span>
+          <h3 id="hotel-modal-title" class="font-bold text-base sm:text-lg text-[#1d1d1f] truncate">เพิ่มโรงแรมที่เข้าพัก</h3>
+        </div>
+        <button type="button" id="close-hotel-modal" aria-label="ปิดหน้าต่างโรงแรม" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 flex items-center justify-center shrink-0 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="hotel-modal-form" class="p-5 overflow-y-auto space-y-3.5">
+        <div>
+          <label class="block text-[11px] font-medium text-slate-600 mb-1">ชื่อโรงแรม / ที่พัก *</label>
+          <input type="text" id="hotel-modal-name" required placeholder="เช่น รีสอร์ทจันทบุรี, Cross Hotel Osaka" class="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">วันเช็กอิน</label>
+            <input type="date" id="hotel-modal-checkin" class="glass-input w-full px-3 py-2 rounded-xl text-xs sm:text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">วันเช็กเอาท์</label>
+            <input type="date" id="hotel-modal-checkout" class="glass-input w-full px-3 py-2 rounded-xl text-xs sm:text-sm" />
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-500 -mt-1">💡 เช่น พัก 28–30 ธ.ค. (3 วัน 2 คืน) → เช้าวันที่ 29 และ 30 จะเริ่มออกเดินทางจากโรงแรมนี้ และเช้าวันที่ 31 จะเริ่มจากโรงแรมถัดไปอัตโนมัติ</p>
+
+        <div class="space-y-1.5">
+          <label class="block text-[11px] font-medium text-slate-600">ลิ้งก์ Google Maps ของโรงแรม</label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="text" id="hotel-modal-map-url" placeholder="วางลิ้งก์แชร์ Google Maps (กรอกชื่อและพิกัดอัตโนมัติ)" class="glass-input flex-1 px-3 py-2 rounded-xl text-xs" />
+            <button type="button" id="hotel-modal-pick-map-btn" class="btn-emerald px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0">
+              <i data-lucide="map-pinned" class="w-3.5 h-3.5"></i> ค้นหาบนแผนที่
+            </button>
+          </div>
+          <input type="hidden" id="hotel-modal-lat" />
+          <input type="hidden" id="hotel-modal-lng" />
+          <div id="hotel-modal-coord-status" class="text-[11px] text-slate-400">วางลิ้งก์ Google Maps หรือกดปุ่ม "ค้นหาบนแผนที่" เพื่อปักหมุดพิกัด</div>
+        </div>
+
+        <div class="pt-2 border-t border-slate-200/60 flex items-center justify-end gap-2">
+          <button type="button" id="cancel-hotel-modal" class="btn-glass px-4 py-2.5 rounded-full text-xs font-medium">ยกเลิก</button>
+          <button type="submit" class="btn-primary px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5">
+            <i data-lucide="check" class="w-4 h-4"></i> บันทึกโรงแรม
           </button>
         </div>
       </form>
