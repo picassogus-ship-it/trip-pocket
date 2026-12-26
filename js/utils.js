@@ -161,6 +161,29 @@ export function addMinutesToTime(timeStr, deltaMinutes) {
 }
 
 /**
+ * Compute stay duration text between arrival (`time`) and departure (`departTime`).
+ * Returns e.g. { rangeText: "09:00–10:00", durationText: "1 ชม.", minutes: 60 } or null.
+ */
+export function computeStayDuration(arrivalTime, departTime) {
+  const start = parseTimeToMinutes(arrivalTime);
+  const end = parseTimeToMinutes(departTime);
+  if (start === null || end === null) return null;
+  let diff = end - start;
+  if (diff <= 0) return null;
+  const hrs = Math.floor(diff / 60);
+  const mins = diff % 60;
+  let durationText = '';
+  if (hrs > 0 && mins > 0) durationText = `${hrs} ชม. ${mins} นาที`;
+  else if (hrs > 0) durationText = `${hrs} ชม.`;
+  else durationText = `${mins} นาที`;
+  return {
+    rangeText: `${String(arrivalTime).trim()}–${String(departTime).trim()}`,
+    durationText,
+    minutes: diff
+  };
+}
+
+/**
  * Normalize stop notes into an array of bullet items (backward-compatible with legacy `stop.notes` string)
  */
 export function getStopNoteItems(stop) {

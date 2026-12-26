@@ -15,7 +15,7 @@ import {
   formatDateRange,
   formatThaiDate,
   todayISO,
-  addMinutesToTime,
+  computeStayDuration,
   getStopNoteItems,
   buildDriveFolderPath,
   refreshIcons,
@@ -49,8 +49,10 @@ let plannerCallbacks = {
 // Active draft trip being edited
 let draftTrip = null;
 let editingStopId = null;
+let quickEditContext = null; // { trip, onSaved } when editing a stop directly from Dashboard route popup
 let editingHotelIdx = null;
 let hotelsExpanded = false;
+const expandedPlannerDays = new Set();
 let addStopNoteItems = [];
 let editStopNoteItems = [];
 let stopLocationApi = null;
@@ -229,6 +231,7 @@ export function initPlanner(callbacks) {
   // Edit Stop Popup Modal controls
   const closeEditStopModal = () => {
     editingStopId = null;
+    quickEditContext = null;
     document.getElementById('stop-edit-modal')?.classList.add('hidden');
   };
   document.getElementById('close-edit-stop-modal')?.addEventListener('click', closeEditStopModal);
@@ -662,8 +665,9 @@ function populateEditorFields() {
     stopLocationApi.setValues(lastStop?.country || 'ไทย', lastStop?.province || '');
   }
 
-  // Default collapsed hotels section when opening a trip to save vertical space
+  // Default collapsed hotels & days when opening a trip to save vertical space
   hotelsExpanded = false;
+  expandedPlannerDays.clear();
   addStopNoteItems = [];
   renderNoteItemsBuilder('stop-notes-list', addStopNoteItems);
 
@@ -1108,6 +1112,7 @@ async function handleAddStop(e) {
     id: uid('st'),
     ...formStop
   });
+  expandedPlannerDays.add(formStop.date || 'ยังไม่ระบุวัน');
   showToast('เพิ่มสถานที่ลงในแพลนแล้ว!');
 
   draftTrip.isRouteOptimized = false;
@@ -1120,12 +1125,27 @@ async function handleAddStop(e) {
   updateSaveButtonsSummary();
 }
 
-function openEditStopModal(stop) {
+/**
+ * Open the Edit Stop Popup Modal directly from the Dashboard Route Popup
+ * so the user can edit a single stop in place with Save/Cancel without leaving the popup!
+ */
+export function openQuickEditStopModal(trip, stopId, onSaved = () => {}) {
+  if (!trip || !stopId) return;
+  const stop = (trip.stops || []).find((s) => s.id === stopId);
+  if (!stop) return;
+  quickEditContext = {
+    trip: JSON.parse(JSON.stringify(trip)),
+    onSaved
+  };
+  openEditStopModal(stop, quickEditContext.trip.startDate);
+}
+
+function openEditStopModal(stop, fallbackDate = '') {
   const modal = document.getElementById('stop-edit-modal');
   if (!modal || !stop) return;
   editingStopId = stop.id;
 
-  document.getElementById('edit-stop-date').value = stop.date || draftTrip?.startDate || todayISO();
+  document.getElementById('edit-stop-date').value = stop.date || fallbackDate || draftTrip?.startDate || todayISO();
   setAppleTimeValue('edit-stop-time', stop.time || '09:00');
   setAppleTimeValue('edit-stop-depart-time', stop.departTime || '');
   if (editStopLocationApi) {
@@ -1156,9 +1176,10 @@ function openEditStopModal(stop) {
 
 async function handleSaveEditedStop(e) {
   e.preventDefault();
-  if (!draftTrip || !editingStopId) return;
+  const targetTrip = quickEditContext ? quickEditContext.trip : draftTrip;
+  if (!targetTrip || !editingStopId) return;
 
-  const idx = draftTrip.stops.findIndex((s) => s.id === editingStopId);
+  const idx = (targetTrip.stops || []).findIndex((s) => s.id === editingStopId);
   if (idx < 0) return;
 
   const name = document.getElementById('edit-stop-name').value.trim();
@@ -1168,7 +1189,7 @@ async function handleSaveEditedStop(e) {
     return;
   }
 
-  const date = document.getElementById('edit-stop-date').value || draftTrip.startDate || todayISO();
+  const date = document.getElementById('edit-stop-date').value || targetTrip.startDate || todayISO();
   const time = document.getElementById('edit-stop-time').value || '09:00';
   const departTime = (document.getElementById('edit-stop-depart-time')?.value || '').trim();
   const loc = editStopLocationApi ? editStopLocationApi.getValues() : { country: '', province: '' };
@@ -1194,8 +1215,8 @@ async function handleSaveEditedStop(e) {
     }
   }
 
-  draftTrip.stops[idx] = {
-    ...draftTrip.stops[idx],
+  targetTrip.stops[idx] = {
+    ...targetTrip.stops[idx],
     date,
     time,
     departTime,
@@ -1210,17 +1231,49 @@ async function handleSaveEditedStop(e) {
     notes
   };
 
+  targetTrip.isRouteOptimized = false;
+  targetTrip.originalStopsBackup = null;
+  targetTrip.stops = sortStops(targetTrip.stops);
+
   editingStopId = null;
   document.getElementById('stop-edit-modal')?.classList.add('hidden');
 
-  draftTrip.isRouteOptimized = false;
-  draftTrip.originalStopsBackup = null;
-  draftTrip.stops = sortStops(draftTrip.stops);
+  if (quickEditContext) {
+    const onSaved = quickEditContext.onSaved;
+    quickEditContext = null;
+    const saved = await saveTrip(targetTrip);
+    if (draftTrip && draftTrip.id === saved.id) {
+      draftTrip = JSON.parse(JSON.stringify(saved));
+      renderDraftStops();
+    }
+    plannerCallbacks.onDataChanged();
+    showToast('บันทึกการแก้ไขสถานที่เรียบร้อยแล้ว!');
+    if (typeof onSaved === 'function') onSaved(saved);
+    return;
+  }
 
+  expandedPlannerDays.add(date || 'ยังไม่ระบุวัน');
   updateOptimizeButtonUI();
   renderDraftStops();
   updateSaveButtonsSummary();
   showToast('อัปเดตรายละเอียดสถานที่เรียบร้อยแล้ว!');
+}
+
+async function computeSegmentJobs(jobs) {
+  for (const job of jobs) {
+    const el = document.getElementById(job.segId)?.querySelector('.seg-est');
+    if (!el || el.dataset.loaded === '1') continue;
+    el.dataset.loaded = '1';
+    const res = await estimateRouteSegment(job.from, job.to);
+    if (res) {
+      el.innerHTML = `
+        <span class="route-pill-dist">📍 ${escapeHtml(res.distanceText)}</span>
+        <span class="route-pill-dur">⏱️ ${escapeHtml(res.durationText)}</span>
+      `;
+    } else {
+      el.innerHTML = `<span class="text-slate-400 text-[11px]">• ยังไม่มีพิกัดคำนวณระยะทาง</span>`;
+    }
+  }
 }
 
 async function renderDraftStops() {
@@ -1246,16 +1299,19 @@ async function renderDraftStops() {
     grouped.get(k).push(s);
   });
 
+  const allDayKeys = Array.from(grouped.keys());
+  const allExpanded = allDayKeys.length > 0 && allDayKeys.every((k) => expandedPlannerDays.has(k));
+
   let html = '';
-  const segJobs = [];
+  const segJobsByDay = new Map();
   const homeOrigin = getActiveHomeOrigin();
   let dayIdx = 0;
 
   if (homeOrigin) {
     html += `
       <div class="mb-3 px-3 py-2 rounded-2xl bg-white/75 border border-white text-xs text-[#1d1d1f] flex flex-wrap items-center justify-between gap-2 shadow-sm">
-        <span class="inline-flex items-center gap-1.5">
-          <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 font-semibold text-[10px]">วันแรก</span>
+        <span class="inline-flex items-center gap-1.5 break-words">
+          <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 font-semibold text-[10px] shrink-0">วันแรก</span>
           <span>จุดเริ่มต้นการเดินทาง: <strong>🏠 ${escapeHtml(homeOrigin.name)}</strong></span>
         </span>
         <span class="text-[11px] text-[#6e6e73]">ปรับได้ที่หน้าตั้งค่าโปรไฟล์</span>
@@ -1263,16 +1319,44 @@ async function renderDraftStops() {
     `;
   }
 
+  // Day-by-day summary toolbar (Expand All / Collapse All)
+  html += `
+    <div class="mb-2.5 flex items-center justify-between gap-2">
+      <span class="text-xs font-medium text-slate-500">แตะเลือกวันเพื่อดูรายการ (${allDayKeys.length} วัน • ${stops.length} สถานที่)</span>
+      <button type="button" id="planner-toggle-all-days-btn" class="px-3 py-1 rounded-full bg-white/80 hover:bg-white border border-slate-200/80 text-[11px] font-medium text-sky-700 transition shrink-0">
+        ${allExpanded ? 'พับเก็บทั้งหมด' : 'กางดูทั้งหมด'}
+      </button>
+    </div>
+  `;
+
   for (const [dateKey, dayStops] of grouped.entries()) {
     dayIdx++;
     const dayHotel = getHotelForDate(draftTrip.hotels, dateKey);
+    const dayStartLabel =
+      dayIdx === 1 && homeOrigin
+        ? `🏠 ${homeOrigin.name}`
+        : dayHotel
+          ? `🏨 ${dayHotel.name}`
+          : '';
+    const isOpen = expandedPlannerDays.has(dateKey);
+    const dayJobs = [];
+    segJobsByDay.set(dateKey, dayJobs);
+
     html += `
-      <div class="mb-4">
-        <div class="text-xs font-semibold text-sky-700 mb-2 flex items-center gap-2">
-          <span class="px-2.5 py-1 rounded-full bg-sky-100/90">วันที่ ${dayIdx} • ${dateKey === 'ยังไม่ระบุวัน' ? dateKey : formatThaiDate(dateKey)}</span>
-          ${draftTrip.isRouteOptimized ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px]">✨ เรียงระยะทางใกล้→ไกลแล้ว</span>` : ''}
-        </div>
-        <div class="space-y-2.5">
+      <div class="mb-2.5">
+        <button type="button" data-planner-day-toggle="${escapeHtml(dateKey)}" class="day-accordion-header ${isOpen ? 'is-open' : ''} w-full px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2 text-left">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2.5 py-0.5 rounded-full bg-sky-100/90 text-sky-800 text-xs font-semibold">วันที่ ${dayIdx} • ${dateKey === 'ยังไม่ระบุวัน' ? dateKey : formatThaiDate(dateKey)}</span>
+              <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium">${dayStops.length} สถานที่</span>
+              ${draftTrip.isRouteOptimized ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px]">✨ เรียงใกล้→ไกล</span>` : ''}
+            </div>
+            ${dayStartLabel ? `<div class="text-[11px] text-slate-500 mt-1 break-words leading-snug">เริ่มจาก: ${escapeHtml(dayStartLabel)}</div>` : ''}
+          </div>
+          <i data-lucide="chevron-down" class="w-4 h-4 text-slate-500 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}"></i>
+        </button>
+
+        <div data-planner-day-panel="${escapeHtml(dateKey)}" class="${isOpen ? '' : 'hidden'} mt-2 space-y-2.5 pl-1">
     `;
 
     dayStops.forEach((stop, i) => {
@@ -1284,26 +1368,26 @@ async function renderDraftStops() {
             : dayHotel
           : dayStops[i - 1];
       const segId = `edit_seg_${stop.id}`;
-      const isFirstOfDay = i === 0;
-      if (prevPt) segJobs.push({ segId, from: prevPt, to: stop, isFirstOfDay });
+      if (prevPt) dayJobs.push({ segId, from: prevPt, to: stop });
       const noteList = getStopNoteItems(stop);
+      const stay = computeStayDuration(stop.time, stop.departTime);
 
       html += `
-        <div class="p-3.5 rounded-2xl bg-white/80 border ${editingStopId === stop.id ? 'border-sky-400 ring-2 ring-sky-200' : 'border-white'} shadow-sm">
+        <div class="p-3.5 rounded-2xl bg-white/85 border ${editingStopId === stop.id ? 'border-sky-400 ring-2 ring-sky-200' : 'border-white'} shadow-sm">
           ${
             prevPt
               ? `<div id="${segId}" class="mb-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
-                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100/90 text-slate-700 font-medium">
-                    <i data-lucide="${prevPt.isHome ? 'home' : 'arrow-right'}" class="w-3 h-3 text-sky-500"></i>
-                    ${prevPt.isHome ? '🏠 ' : ''}${escapeHtml(prevPt.name || 'ที่พัก')}
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-xl bg-slate-100/90 text-slate-700 font-medium break-words leading-snug">
+                    <i data-lucide="${prevPt.isHome ? 'home' : 'arrow-right'}" class="w-3 h-3 text-sky-500 shrink-0"></i>
+                    <span>${prevPt.isHome ? '🏠 ' : ''}${escapeHtml(prevPt.name || 'ที่พัก')}</span>
                   </span>
                   <span class="seg-est inline-flex flex-wrap items-center gap-1 text-slate-400">กำลังคำนวณ...</span>
                 </div>`
               : ''
           }
           <div class="flex items-start justify-between gap-2">
-            <div class="flex items-start gap-3 min-w-0">
-              <div class="flex flex-col items-stretch gap-1 shrink-0 min-w-[66px]">
+            <div class="flex items-start gap-2.5 min-w-0 flex-1">
+              <div class="flex flex-col items-stretch gap-1 shrink-0 min-w-[62px]">
                 <div class="px-2 py-1 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-500 text-white text-center shadow-sm">
                   <div class="text-[9px] leading-none opacity-85">ถึง</div>
                   <div class="text-xs font-semibold tabular-nums leading-tight mt-0.5">${escapeHtml(stop.time || '--:--')}</div>
@@ -1317,12 +1401,19 @@ async function renderDraftStops() {
                     : ''
                 }
               </div>
-              <div class="min-w-0">
+              <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="font-semibold text-sm text-slate-800">${escapeHtml(stop.name)}</span>
-                  <span class="px-2 py-0.5 rounded-full text-[10px] font-medium ${cat.color}">${cat.label}</span>
+                  <span class="font-semibold text-sm text-slate-800 break-words leading-snug">${escapeHtml(stop.name)}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-medium shrink-0 ${cat.color}">${cat.label}</span>
                 </div>
-                <div class="text-xs text-slate-500 mt-0.5">
+                ${
+                  stay
+                    ? `<div class="mt-1">
+                        <span class="route-pill-stay">⏳ ${escapeHtml(stay.rangeText)} (${escapeHtml(stay.durationText)})</span>
+                      </div>`
+                    : ''
+                }
+                <div class="text-xs text-slate-500 mt-0.5 break-words">
                   ${escapeHtml([stop.country, stop.province].filter(Boolean).join(' › ') || 'ยังไม่ระบุประเทศ/จังหวัด')}
                   ${stop.lat != null ? `<span class="text-emerald-600 ml-1">• มีพิกัด</span>` : `<span class="text-amber-500 ml-1">• ยังไม่มีพิกัด</span>`}
                 </div>
@@ -1331,7 +1422,7 @@ async function renderDraftStops() {
                     ? `<ul class="mt-1.5 space-y-0.5 text-xs text-slate-500">
                         ${noteList
                           .map(
-                            (n) => `<li class="flex items-start gap-1.5"><span class="w-1 h-1 rounded-full bg-slate-400 mt-1.5 shrink-0"></span><span>${escapeHtml(n)}</span></li>`
+                            (n) => `<li class="flex items-start gap-1.5"><span class="w-1 h-1 rounded-full bg-slate-400 mt-1.5 shrink-0"></span><span class="break-words">${escapeHtml(n)}</span></li>`
                           )
                           .join('')}
                       </ul>`
@@ -1360,11 +1451,53 @@ async function renderDraftStops() {
 
   container.innerHTML = html;
 
+  // Bind Expand All / Collapse All toggle
+  container.querySelector('#planner-toggle-all-days-btn')?.addEventListener('click', () => {
+    if (allExpanded) {
+      expandedPlannerDays.clear();
+    } else {
+      allDayKeys.forEach((k) => expandedPlannerDays.add(k));
+    }
+    renderDraftStops();
+  });
+
+  // Bind Day Accordion toggles (compute route distances lazily when opened)
+  container.querySelectorAll('[data-planner-day-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const dk = btn.getAttribute('data-planner-day-toggle');
+      const panel = container.querySelector(`[data-planner-day-panel="${CSS.escape(dk)}"]`);
+      const icon = btn.querySelector('[data-lucide="chevron-down"], svg');
+      const willOpen = !expandedPlannerDays.has(dk);
+      if (willOpen) {
+        expandedPlannerDays.add(dk);
+        btn.classList.add('is-open');
+        panel?.classList.remove('hidden');
+        icon?.classList.add('rotate-180');
+        const jobs = segJobsByDay.get(dk) || [];
+        computeSegmentJobs(jobs);
+      } else {
+        expandedPlannerDays.delete(dk);
+        btn.classList.remove('is-open');
+        panel?.classList.add('hidden');
+        icon?.classList.remove('rotate-180');
+      }
+      // Update expand/collapse all button label
+      const toggleAllBtn = container.querySelector('#planner-toggle-all-days-btn');
+      if (toggleAllBtn) {
+        const nowAllOpen = allDayKeys.every((k) => expandedPlannerDays.has(k));
+        toggleAllBtn.textContent = nowAllOpen ? 'พับเก็บทั้งหมด' : 'กางดูทั้งหมด';
+      }
+    });
+  });
+
   container.querySelectorAll('[data-stop-edit]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.getAttribute('data-stop-edit');
       const stop = draftTrip.stops.find((s) => s.id === id);
-      if (stop) openEditStopModal(stop);
+      if (stop) {
+        quickEditContext = null;
+        openEditStopModal(stop);
+      }
     });
   });
 
@@ -1389,29 +1522,11 @@ async function renderDraftStops() {
 
   refreshIcons();
 
-  for (const job of segJobs) {
-    const el = document.getElementById(job.segId)?.querySelector('.seg-est');
-    if (!el) continue;
-    const res = await estimateRouteSegment(job.from, job.to);
-    if (res) {
-      let etaBadge = '';
-      if (!job.isFirstOfDay) {
-        const baseTime = job.from.departTime || job.from.time;
-        const eta = addMinutesToTime(baseTime, res.durationMin);
-        if (eta) etaBadge = `<span class="route-pill-eta">🏁 ถึง ~${eta}</span>`;
-      } else if (job.to.time) {
-        const suggestedLeave = addMinutesToTime(job.to.time, -res.durationMin);
-        etaBadge = suggestedLeave
-          ? `<span class="route-pill-eta">🏁 ออก ~${suggestedLeave} → ถึง ${escapeHtml(job.to.time)}</span>`
-          : `<span class="route-pill-eta">🏁 ถึง ${escapeHtml(job.to.time)}</span>`;
-      }
-      el.innerHTML = `
-        <span class="route-pill-dist">📍 ${escapeHtml(res.distanceText)}</span>
-        <span class="route-pill-dur">⏱️ ${escapeHtml(res.durationText)}</span>
-        ${etaBadge}
-      `;
-    } else {
-      el.innerHTML = `<span class="text-slate-400 text-[11px]">• ยังไม่มีพิกัดคำนวณระยะทาง</span>`;
+  // Compute route distances for currently expanded days
+  for (const dk of expandedPlannerDays) {
+    const jobs = segJobsByDay.get(dk);
+    if (jobs && jobs.length > 0) {
+      computeSegmentJobs(jobs);
     }
   }
 }

@@ -16,7 +16,7 @@ import {
   formatDateRange,
   formatThaiDate,
   daysUntil,
-  addMinutesToTime,
+  computeStayDuration,
   getStopNoteItems,
   refreshIcons,
   compressImageToDataURL,
@@ -35,9 +35,14 @@ import { resolveMediaSrc } from './media-db.js';
 
 let navCallbacks = {
   openTripEditor: () => {},
+  openQuickEditStop: () => {},
   createTripFromWishlist: () => {},
   goToView: () => {}
 };
+
+// Day-accordion state inside Upcoming Trip Popup
+const expandedPopupDays = new Set();
+let activePopupTripId = null;
 
 // Lightbox state
 let lightboxMedia = [];
@@ -371,17 +376,41 @@ function renderUpcomingTripCard() {
   });
 }
 
+async function computePopupSegmentJobs(jobs) {
+  for (const job of jobs) {
+    const segEl = document.getElementById(job.segId);
+    const metricsEl = segEl?.querySelector('.seg-metrics');
+    if (!metricsEl || metricsEl.dataset.loaded === '1') continue;
+    metricsEl.dataset.loaded = '1';
+
+    const result = await estimateRouteSegment(job.from, job.to);
+    if (result) {
+      metricsEl.innerHTML = `
+        <span class="route-pill-dist">📍 ${escapeHtml(result.distanceText)}</span>
+        <span class="route-pill-dur">⏱️ ${escapeHtml(result.durationText)}</span>
+      `;
+    } else {
+      metricsEl.innerHTML = `<span class="text-slate-400">ใส่ลิ้งก์ Google Map ที่มีพิกัดเพื่อคำนวณระยะทางอัตโนมัติ</span>`;
+    }
+  }
+}
+
 /**
- * Pop-up showing full upcoming trip route queue sorted by date & time,
- * hotel Direct Google Maps, segment distance & estimated travel time, and Edit Plan button
+ * Pop-up showing upcoming trip route organized day-by-day (collapsible accordion),
+ * hotel Direct Google Maps, segment distance & travel time, stay duration, and inline single-stop Edit popup!
  */
-export async function openUpcomingTripPopup(trip) {
+export async function openUpcomingTripPopup(trip, { preserveExpanded = false } = {}) {
   const modal = document.getElementById('upcoming-trip-modal');
   const titleEl = document.getElementById('upcoming-modal-title');
   const subtitleEl = document.getElementById('upcoming-modal-subtitle');
   const bodyEl = document.getElementById('upcoming-modal-body');
   const editBtn = document.getElementById('upcoming-modal-edit-btn');
   if (!modal || !trip) return;
+
+  if (!preserveExpanded || activePopupTripId !== trip.id) {
+    expandedPopupDays.clear();
+    activePopupTripId = trip.id;
+  }
 
   titleEl.textContent = trip.title;
   subtitleEl.textContent = `${formatDateRange(trip.startDate, trip.endDate)} • ${(trip.stops || []).length} สถานที่`;
@@ -402,7 +431,7 @@ export async function openUpcomingTripPopup(trip) {
     groupedByDate.get(key).push(s);
   });
 
-  // Render Home Starting Origin (if enabled) + Hotels section + Itinerary skeleton
+  // Render Home Starting Origin (if enabled) + Hotels section + Day-by-Day Accordion
   let html = '';
   const homeOrigin = getActiveHomeOrigin();
 
@@ -414,9 +443,9 @@ export async function openUpcomingTripPopup(trip) {
           <i data-lucide="home" class="w-4 h-4"></i> จุดเริ่มต้นการเดินทาง (วันแรก)
         </div>
         <div class="p-3.5 rounded-2xl bg-sky-50/80 border border-sky-100 flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <div class="font-semibold text-sm text-slate-800 truncate">🏠 ${escapeHtml(homeOrigin.name)}</div>
-            <div class="text-xs text-slate-500 truncate">${escapeHtml(homeOrigin.address && !homeOrigin.address.startsWith('http') ? homeOrigin.address : 'ใช้ที่อยู่เริ่มต้นจากหน้าข้อมูลโปรไฟล์')}</div>
+          <div class="min-w-0 flex-1">
+            <div class="font-semibold text-sm text-slate-800 break-words leading-snug">🏠 ${escapeHtml(homeOrigin.name)}</div>
+            <div class="text-xs text-slate-500 break-words leading-snug">${escapeHtml(homeOrigin.address && !homeOrigin.address.startsWith('http') ? homeOrigin.address : 'ใช้ที่อยู่เริ่มต้นจากหน้าข้อมูลโปรไฟล์')}</div>
           </div>
           <a href="${escapeHtml(homeMapLink)}" target="_blank" rel="noopener" class="shrink-0 px-3 py-1.5 rounded-xl bg-white text-sky-700 border border-sky-200 hover:bg-sky-600 hover:text-white text-xs font-medium inline-flex items-center gap-1 transition shadow-sm">
             <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> ดูหมุด
@@ -438,8 +467,8 @@ export async function openUpcomingTripPopup(trip) {
               const dirUrl = buildGoogleMapsDirectionUrl(null, h);
               return `
                 <div class="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-100 flex items-center justify-between gap-2">
-                  <div class="min-w-0">
-                    <div class="font-semibold text-sm text-slate-800 truncate">${escapeHtml(h.name)}</div>
+                  <div class="min-w-0 flex-1">
+                    <div class="font-semibold text-sm text-slate-800 break-words leading-snug">${escapeHtml(h.name)}</div>
                     <div class="text-xs text-slate-500">${h.checkIn || h.checkOut ? formatDateRange(h.checkIn, h.checkOut) : 'ที่พักหลักของทริป'}</div>
                   </div>
                   <a href="${escapeHtml(dirUrl)}" target="_blank" rel="noopener" class="shrink-0 px-3 py-1.5 rounded-xl bg-white text-indigo-600 border border-indigo-200 hover:bg-indigo-600 hover:text-white text-xs font-medium inline-flex items-center gap-1 transition shadow-sm">
@@ -461,26 +490,53 @@ export async function openUpcomingTripPopup(trip) {
       </div>
     `;
   } else {
-    const segmentJobs = [];
+    const allDayKeys = Array.from(groupedByDate.keys());
+    const allExpanded = allDayKeys.length > 0 && allDayKeys.every((k) => expandedPopupDays.has(k));
+    const segmentJobsByDay = new Map();
     let dayNum = 0;
+
+    html += `
+      <div class="mb-3 flex items-center justify-between gap-2">
+        <span class="text-xs font-medium text-slate-500">เลือกวันที่ต้องการดู (${allDayKeys.length} วัน)</span>
+        <button type="button" id="popup-toggle-all-days-btn" class="px-3 py-1 rounded-full bg-white/85 hover:bg-white border border-slate-200 text-[11px] font-medium text-sky-700 transition shrink-0">
+          ${allExpanded ? 'พับเก็บทั้งหมด' : 'กางดูทั้งหมด'}
+        </button>
+      </div>
+    `;
 
     for (const [dateKey, dayStops] of groupedByDate.entries()) {
       dayNum++;
       const dayHotel = getHotelForDate(hotels, dateKey);
       const dayLabel = dateKey === 'ยังไม่ระบุวัน' ? dateKey : `วันที่ ${dayNum} • ${formatThaiDate(dateKey)}`;
+      const dayStartLabel =
+        dayNum === 1 && homeOrigin
+          ? `🏠 ${homeOrigin.name}`
+          : dayHotel
+            ? `🏨 ${dayHotel.name}`
+            : '';
+      const isOpen = expandedPopupDays.has(dateKey);
+      const dayJobs = [];
+      segmentJobsByDay.set(dateKey, dayJobs);
+
       html += `
-        <div class="mb-5">
-          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-100/80 text-sky-800 text-xs font-semibold mb-3">
-            <i data-lucide="calendar-days" class="w-3.5 h-3.5"></i> ${escapeHtml(dayLabel)}
-          </div>
-          <div class="space-y-3">
+        <div class="mb-3">
+          <button type="button" data-popup-day-toggle="${escapeHtml(dateKey)}" class="day-accordion-header ${isOpen ? 'is-open' : ''} w-full px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2 text-left">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-100/90 text-sky-800 text-xs font-semibold">
+                  <i data-lucide="calendar-days" class="w-3.5 h-3.5 shrink-0"></i> ${escapeHtml(dayLabel)}
+                </span>
+                <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium">${dayStops.length} สถานที่</span>
+              </div>
+              ${dayStartLabel ? `<div class="text-[11px] text-slate-500 mt-1 break-words leading-snug">เริ่มเดินทางจาก: ${escapeHtml(dayStartLabel)}</div>` : ''}
+            </div>
+            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-500 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}"></i>
+          </button>
+
+          <div data-popup-day-panel="${escapeHtml(dateKey)}" class="${isOpen ? '' : 'hidden'} mt-2.5 space-y-3">
       `;
 
       dayStops.forEach((stop, idx) => {
-        // Determine origin point for this leg:
-        // Day 1, Stop #1 -> Home Location (if enabled in Profile), otherwise hotel
-        // Day 2+, Stop #1 -> Hotel for that date
-        // Stop #2+ -> Previous stop of the same day
         const originPoint =
           idx === 0
             ? dayNum === 1 && homeOrigin
@@ -491,9 +547,10 @@ export async function openUpcomingTripPopup(trip) {
         const directUrl = buildGoogleMapsDirectionUrl(originPoint, stop);
         const placeUrl = buildGoogleMapsPlaceUrl(stop);
         const noteList = getStopNoteItems(stop);
+        const stay = computeStayDuration(stop.time, stop.departTime);
 
         if (originPoint && stop) {
-          segmentJobs.push({ segId, from: originPoint, to: stop, isFirstOfDay: idx === 0 });
+          dayJobs.push({ segId, from: originPoint, to: stop });
         }
 
         html += `
@@ -516,18 +573,25 @@ export async function openUpcomingTripPopup(trip) {
               ${
                 originPoint
                   ? `<div id="${segId}" class="mb-2.5 p-2 rounded-xl bg-slate-50/90 border border-slate-200/60 space-y-1.5">
-                      <div class="text-xs text-slate-700 flex items-center gap-1.5 min-w-0">
-                        <i data-lucide="${originPoint.isHome ? 'home' : 'route'}" class="w-3.5 h-3.5 text-sky-500 shrink-0"></i>
-                        <span class="truncate"><strong>${originPoint.isHome ? '🏠 ' : ''}${escapeHtml(originPoint.name)}</strong> → <strong>${escapeHtml(stop.name)}</strong></span>
+                      <div class="text-xs text-slate-700 flex items-start gap-1.5 min-w-0">
+                        <i data-lucide="${originPoint.isHome ? 'home' : 'route'}" class="w-3.5 h-3.5 text-sky-500 shrink-0 mt-0.5"></i>
+                        <span class="break-words leading-snug"><strong>${originPoint.isHome ? '🏠 ' : ''}${escapeHtml(originPoint.name)}</strong> → <strong>${escapeHtml(stop.name)}</strong></span>
                       </div>
                       <div class="seg-metrics flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">กำลังคำนวณระยะทาง...</div>
                     </div>`
                   : ''
               }
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div class="min-w-0">
-                  <div class="font-semibold text-slate-800 text-sm sm:text-base">${escapeHtml(stop.name)}</div>
-                  <div class="text-xs text-slate-500 mt-0.5">
+              <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
+                <div class="min-w-0 flex-1">
+                  <div class="font-semibold text-slate-800 text-sm sm:text-base break-words leading-snug">${escapeHtml(stop.name)}</div>
+                  ${
+                    stay
+                      ? `<div class="mt-1">
+                          <span class="route-pill-stay">⏳ ${escapeHtml(stay.rangeText)} (${escapeHtml(stay.durationText)})</span>
+                        </div>`
+                      : ''
+                  }
+                  <div class="text-xs text-slate-500 mt-0.5 break-words">
                     <span>${escapeHtml([stop.province, stop.country].filter(Boolean).join(', ') || 'ไม่ระบุเมือง')}</span>
                   </div>
                   ${
@@ -535,17 +599,20 @@ export async function openUpcomingTripPopup(trip) {
                       ? `<ul class="mt-1.5 space-y-0.5 text-xs text-slate-500">
                           ${noteList
                             .map(
-                              (n) => `<li class="flex items-start gap-1.5"><span class="w-1 h-1 rounded-full bg-slate-400 mt-1.5 shrink-0"></span><span>${escapeHtml(n)}</span></li>`
+                              (n) => `<li class="flex items-start gap-1.5"><span class="w-1 h-1 rounded-full bg-slate-400 mt-1.5 shrink-0"></span><span class="break-words">${escapeHtml(n)}</span></li>`
                             )
                             .join('')}
                         </ul>`
                       : ''
                   }
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
                   <a href="${escapeHtml(directUrl)}" target="_blank" rel="noopener" class="btn-emerald px-3 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5">
                     <i data-lucide="navigation-2" class="w-3.5 h-3.5"></i> นำทาง Google Map
                   </a>
+                  <button type="button" data-popup-edit-stop="${escapeHtml(stop.id)}" title="แก้ไขสถานที่นี้" class="px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-medium inline-flex items-center gap-1 transition">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i> แก้ไข
+                  </button>
                   <a href="${escapeHtml(placeUrl)}" target="_blank" rel="noopener" title="เปิดหมุดสถานที่" class="p-1.5 rounded-xl bg-slate-100 hover:bg-sky-100 text-slate-600 hover:text-sky-700 transition">
                     <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
                   </a>
@@ -561,36 +628,61 @@ export async function openUpcomingTripPopup(trip) {
 
     bodyEl.innerHTML = html;
     modal.classList.remove('hidden');
+
+    // Bind Expand All / Collapse All
+    bodyEl.querySelector('#popup-toggle-all-days-btn')?.addEventListener('click', () => {
+      if (allExpanded) {
+        expandedPopupDays.clear();
+      } else {
+        allDayKeys.forEach((k) => expandedPopupDays.add(k));
+      }
+      openUpcomingTripPopup(trip, { preserveExpanded: true });
+    });
+
+    // Bind Day Accordion Toggles (lazy-compute route distances when a day is expanded)
+    bodyEl.querySelectorAll('[data-popup-day-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const dk = btn.getAttribute('data-popup-day-toggle');
+        const panel = bodyEl.querySelector(`[data-popup-day-panel="${CSS.escape(dk)}"]`);
+        const icon = btn.querySelector('[data-lucide="chevron-down"], svg');
+        const willOpen = !expandedPopupDays.has(dk);
+        if (willOpen) {
+          expandedPopupDays.add(dk);
+          btn.classList.add('is-open');
+          panel?.classList.remove('hidden');
+          icon?.classList.add('rotate-180');
+          computePopupSegmentJobs(segmentJobsByDay.get(dk) || []);
+        } else {
+          expandedPopupDays.delete(dk);
+          btn.classList.remove('is-open');
+          panel?.classList.add('hidden');
+          icon?.classList.remove('rotate-180');
+        }
+        const toggleAllBtn = bodyEl.querySelector('#popup-toggle-all-days-btn');
+        if (toggleAllBtn) {
+          const nowAllOpen = allDayKeys.every((k) => expandedPopupDays.has(k));
+          toggleAllBtn.textContent = nowAllOpen ? 'พับเก็บทั้งหมด' : 'กางดูทั้งหมด';
+        }
+      });
+    });
+
+    // Bind inline single-stop Edit popup button (no navigation away!)
+    bodyEl.querySelectorAll('[data-popup-edit-stop]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const stopId = btn.getAttribute('data-popup-edit-stop');
+        navCallbacks.openQuickEditStop(trip, stopId, (updatedTrip) => {
+          openUpcomingTripPopup(updatedTrip, { preserveExpanded: true });
+        });
+      });
+    });
+
     refreshIcons();
 
-    // Compute travel distance, duration & ETA for each segment asynchronously
-    for (const job of segmentJobs) {
-      const segEl = document.getElementById(job.segId);
-      const metricsEl = segEl?.querySelector('.seg-metrics');
-      if (!metricsEl) continue;
-
-      const result = await estimateRouteSegment(job.from, job.to);
-      if (result) {
-        let etaPill = '';
-        if (!job.isFirstOfDay) {
-          const baseTime = job.from.departTime || job.from.time;
-          const eta = addMinutesToTime(baseTime, result.durationMin);
-          if (eta) {
-            etaPill = `<span class="route-pill-eta">🏁 คาดว่าถึง ${eta}</span>`;
-          }
-        } else if (job.to.time) {
-          const leaveAt = addMinutesToTime(job.to.time, -result.durationMin);
-          etaPill = leaveAt
-            ? `<span class="route-pill-eta">🏁 ควรออก ${leaveAt} → ถึง ${escapeHtml(job.to.time)}</span>`
-            : `<span class="route-pill-eta">🏁 คาดว่าถึง ${escapeHtml(job.to.time)}</span>`;
-        }
-        metricsEl.innerHTML = `
-          <span class="route-pill-dist">📍 ${escapeHtml(result.distanceText)}</span>
-          <span class="route-pill-dur">⏱️ ${escapeHtml(result.durationText)}</span>
-          ${etaPill}
-        `;
-      } else {
-        metricsEl.innerHTML = `<span class="text-slate-400">ใส่ลิ้งก์ Google Map ที่มีพิกัดเพื่อคำนวณระยะทางและเวลาถึงอัตโนมัติ</span>`;
+    // Compute route distances for any already-expanded days
+    for (const dk of expandedPopupDays) {
+      const jobs = segmentJobsByDay.get(dk);
+      if (jobs && jobs.length > 0) {
+        computePopupSegmentJobs(jobs);
       }
     }
     return;

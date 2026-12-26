@@ -20,7 +20,7 @@ import {
 } from './utils.js';
 import { initMapPickerControls } from './maps.js';
 import { initDashboard, renderDashboard, openUpcomingTripPopup } from './ui-dashboard.js';
-import { initPlanner, renderPlanner, openTripEditor } from './ui-planner.js';
+import { initPlanner, renderPlanner, openTripEditor, openQuickEditStopModal } from './ui-planner.js';
 import { initMemories, renderMemories } from './ui-memories.js';
 import { initSettings, renderSettings } from './ui-settings.js';
 
@@ -273,7 +273,41 @@ function initNavigation() {
   });
 }
 
+function initNativeAppZoomLock() {
+  const isInsideInteractiveMap = (target) => {
+    if (!target || typeof target.closest !== 'function') return false;
+    return Boolean(
+      target.closest('#gmap-picker-canvas, #leaflet-picker-canvas, #world-memories-map')
+    );
+  };
+
+  // Block iOS Safari pinch-to-zoom gestures outside interactive maps
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((evtName) => {
+    document.addEventListener(
+      evtName,
+      (e) => {
+        if (!isInsideInteractiveMap(e.target)) {
+          e.preventDefault();
+        }
+      },
+      { passive: false }
+    );
+  });
+
+  // Block multi-finger pinch zoom outside interactive maps
+  document.addEventListener(
+    'touchmove',
+    (e) => {
+      if (e.touches && e.touches.length > 1 && !isInsideInteractiveMap(e.target)) {
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+}
+
 async function bootstrap() {
+  initNativeAppZoomLock();
   initAuthUI();
   initPasswordToggles();
   initNavigation();
@@ -285,6 +319,9 @@ async function bootstrap() {
     openTripEditor: (tripId) => {
       switchView('planner');
       openTripEditor(tripId);
+    },
+    openQuickEditStop: (trip, stopId, onSaved) => {
+      openQuickEditStopModal(trip, stopId, onSaved);
     },
     createTripFromWishlist: (wishItem) => {
       switchView('planner');
